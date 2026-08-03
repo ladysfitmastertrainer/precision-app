@@ -16,14 +16,22 @@ const API_KEYS: string[] = process.env.GEMINI_API_KEYS
   ? process.env.GEMINI_API_KEYS.split(',').map(k => k.trim()).filter(Boolean)
   : []
 
-// Dùng gemini-2.5-flash-lite giống route sinh thực đơn: bản diet-plan gọi
-// gemini-2.5-flash nhưng model đó nay đã khoá với key mới (HTTP 404
-// "no longer available to new users") nên bê nguyên sang đây sẽ lỗi 100% lượt tra.
-const GEMINI_URL =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent'
+// Model đọc từ env để đổi không cần sửa code — chính vì Google có thể khoá model
+// bất cứ lúc nào (xem chú thích về key bên dưới).
+const MODEL = process.env.GEMINI_LOOKUP_MODEL?.trim() || 'gemini-2.5-flash'
 
+const GEMINI_URL =
+  `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`
+
+// 429/500/503 = quá tải hoặc hết quota tạm thời → key khác có thể qua.
+// 403/404 = KEY NÀY không có quyền dùng model. Quyền truy cập model gắn theo
+// từng key: key đời cũ (AIzaSy...) còn được dùng gemini-2.5-flash, còn key đời
+// mới (AQ...) bị Google trả 404 "no longer available to new users". Vì vậy 404
+// cũng phải xoay sang key kế tiếp thay vì throw ngay, nếu không chỉ cần key đầu
+// tiên trong danh sách là key mới thì hỏng cả lượt tra dù các key sau vẫn dùng được.
 function isRetryableStatus(status: number): boolean {
   return status === 429 || status === 500 || status === 503
+    || status === 403 || status === 404
 }
 
 async function callGemini(prompt: string, systemInstruction: string): Promise<string> {
@@ -70,6 +78,14 @@ async function callGemini(prompt: string, systemInstruction: string): Promise<st
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text
     if (!text) throw new Error('Gemini không trả về nội dung hợp lệ')
     return text
+  }
+  // 404/403 ở đây nghĩa là KHÔNG key nào có quyền dùng model — báo rõ để khỏi
+  // mất công đi tìm quota, vì cách sửa hoàn toàn khác (đổi key hoặc đổi model).
+  if (lastStatus === 404 || lastStatus === 403) {
+    throw new Error(
+      `Không key nào có quyền dùng model "${MODEL}". Dùng API key đời cũ (AIzaSy...) ` +
+      `hoặc đặt GEMINI_LOOKUP_MODEL sang model khác trong .env.local.`,
+    )
   }
   throw new Error(
     `Tất cả ${API_KEYS.length} key đều không khả dụng (lỗi cuối: HTTP ${lastStatus}). Thử lại sau.`,
