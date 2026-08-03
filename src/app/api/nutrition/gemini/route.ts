@@ -10,8 +10,13 @@ const API_KEYS: string[] = process.env.GEMINI_API_KEYS
   ? process.env.GEMINI_API_KEYS.split(",").map(k => k.trim()).filter(Boolean)
   : [];
 
+// Model đọc từ env để đổi không cần sửa code. Lưu ý quyền dùng model gắn theo
+// TỪNG KEY: key đời cũ (AIzaSy...) dùng được gemini-2.5-flash, key đời mới
+// (AQ...) bị trả 404 "no longer available to new users".
+const MODEL = process.env.GEMINI_MEAL_MODEL?.trim() || "gemini-2.5-flash";
+
 const GEMINI_URL =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent";
+  `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 
 // ─── Utilities ────────────────────────────────────────────────────────────────
 
@@ -568,8 +573,11 @@ function mealSolutionToAiMeal(solution: MealSolution): AiMealRaw {
 
 // ─── Gemini API ───────────────────────────────────────────────────────────────
 
+// 403/404 = key này không có quyền dùng model (quyền gắn theo từng key), nên
+// phải xoay sang key kế tiếp thay vì throw — nếu không, chỉ cần key đầu danh
+// sách là key đời mới thì hỏng cả lượt sinh thực đơn dù các key sau vẫn chạy.
 function isRetryableStatus(status: number): boolean {
-  return [400, 429, 500, 503].includes(status);
+  return [400, 403, 404, 429, 500, 503].includes(status);
 }
 
 async function callGemini(prompt: string, systemInstruction: string): Promise<string> {
@@ -590,7 +598,12 @@ async function callGemini(prompt: string, systemInstruction: string): Promise<st
           generationConfig: {
             responseMimeType: "application/json",
             temperature: 0.8,
-            maxOutputTokens: 512,
+            // Model 2.5 trừ thought token vào maxOutputTokens. Ở đây AI chỉ trả
+            // TÊN món (backend tự tính số) nên không cần suy luận nhiều bước —
+            // tắt thinking để 100% ngân sách token dành cho JSON, tránh bị cắt
+            // giữa dòng như bug đã gặp ở route tra cứu món.
+            thinkingConfig: { thinkingBudget: 0 },
+            maxOutputTokens: 1024,
           },
         }),
       });
@@ -613,6 +626,12 @@ async function callGemini(prompt: string, systemInstruction: string): Promise<st
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) throw new Error("Gemini không trả về nội dung hợp lệ");
     return text;
+  }
+  if (lastStatus === 404 || lastStatus === 403) {
+    throw new Error(
+      `Không key nào có quyền dùng model "${MODEL}". Dùng API key đời cũ (AIzaSy...) ` +
+      `hoặc đặt GEMINI_MEAL_MODEL sang model khác trong .env.local.`
+    );
   }
   throw new Error(
     `Tất cả ${API_KEYS.length} key đều không khả dụng (lỗi cuối: HTTP ${lastStatus}). Vui lòng thêm key mới hoặc thử lại sau.`
