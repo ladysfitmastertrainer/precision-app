@@ -5,6 +5,7 @@ import type { NutritionResult } from "./DietForm";
 import { FOODS, type FoodItem } from "@/lib/nutrition/foods-data";
 import { getCookingTip } from "@/lib/nutrition/cooking-tips";
 import type { SharePlan, SlimMeal } from "@/lib/nutrition/share";
+import type { SavedFood } from "./AddFoodModal";
 
 // ─── 7 ngày trong tuần ─────────────────────────────────────────────────────────
 
@@ -143,10 +144,12 @@ function computeRowMacros(food: FoodItem, qty: number) {
   };
 }
 
-function searchFoods(query: string): FoodItem[] {
+// `extra` = món tự thêm trong thư viện chung; đặt trước FOODS để món do HLV
+// tạo nổi lên đầu khi trùng từ khoá với món gốc.
+function searchFoods(query: string, extra: FoodItem[] = []): FoodItem[] {
   if (!query.trim()) return [];
   const q = query.toLowerCase().trim();
-  return FOODS.filter(f =>
+  return [...extra, ...FOODS].filter(f =>
     f.name.toLowerCase().includes(q) ||
     (f.nameEn ?? '').toLowerCase().includes(q)
   )
@@ -491,6 +494,7 @@ function IngredientSearchRow({
   row,
   isActive,
   canRemove,
+  extraFoods,
   onQueryChange,
   onSelect,
   onGramsChange,
@@ -501,6 +505,8 @@ function IngredientSearchRow({
   row: IngredientRow;
   isActive: boolean;
   canRemove: boolean;
+  /** Món tự thêm trong thư viện chung — gộp vào kết quả tìm kiếm. */
+  extraFoods: FoodItem[];
   onQueryChange: (val: string) => void;
   onSelect: (food: FoodItem) => void;
   onGramsChange: (g: number) => void;
@@ -508,7 +514,7 @@ function IngredientSearchRow({
   onFocus: () => void;
   onBlur: () => void;
 }) {
-  const results = isActive && row.query ? searchFoods(row.query) : [];
+  const results = isActive && row.query ? searchFoods(row.query, extraFoods) : [];
   const macros = row.food ? computeRowMacros(row.food, row.grams) : null;
   const [gramsInput, setGramsInput] = useState(String(row.grams));
 
@@ -548,6 +554,12 @@ function IngredientSearchRow({
                   <span className="text-sm font-semibold" style={{ color: "#14110E" }}>
                     {food.name}
                   </span>
+                  {/* Món do người dùng tự thêm (có id) — phân biệt với món hệ thống */}
+                  {"id" in food && (
+                    <span className="text-[0.62rem] ml-1.5 px-1.5 py-0.5 rounded font-bold bg-slate/10 text-slate">
+                      TỰ THÊM
+                    </span>
+                  )}
                   <span className="text-xs ml-2" style={{ color: "rgba(20,17,14,0.4)" }}>
                     {food.gramsPerUnit
                       ? (() => {
@@ -649,12 +661,15 @@ export default function MealPlanSection({
   clientId = null,
   planId = null,
   initialDays = null,
+  customFoods = [],
 }: {
   result: NutritionResult;
   liveProtein: number;
   liveFat: number;
   liveCarbs: number;
   liveDer: number;
+  /** Món tự thêm trong thư viện chung — nạp ở DietForm rồi truyền xuống. */
+  customFoods?: SavedFood[];
   /** Học viên để gắn thực đơn vào hồ sơ khi lưu (null = lưu bản nháp). */
   clientId?: string | null;
   /** Id thực đơn đang sửa — có → lưu sẽ PATCH ghi đè thay vì tạo mới. */
@@ -1264,6 +1279,7 @@ export default function MealPlanSection({
                       row={row}
                       isActive={activeDropdown === row.id}
                       canRemove={rows.length > 1}
+                      extraFoods={customFoods}
                       onQueryChange={(val) => {
                         setRows(prev =>
                           prev.map(r => r.id === row.id ? { ...r, query: val, food: null } : r)

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import MealPlanSection from "./MealPlanSection";
+import AddFoodModal, { type SavedFood } from "./AddFoodModal";
 import type { SharePlan } from "@/lib/nutrition/share";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -271,6 +272,21 @@ export default function DietForm({
   );
   const [errors, setErrors] = useState<FormErrors>({});
 
+  // ── Thư viện món ăn dùng chung ──────────────────────────────────────────────
+  // Giữ ở đây (không phải trong MealPlanSection) để nút trên header bấm được
+  // ngay cả khi chưa bấm "Tính toán ngay" cho khách nào.
+  const [customFoods, setCustomFoods] = useState<SavedFood[]>([]);
+  const [showAddFood, setShowAddFood] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/foods")
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (!cancelled && d?.foods) setCustomFoods(d.foods as SavedFood[]); })
+      .catch(() => {}); // thư viện lỗi không được chặn trình thiết kế
+    return () => { cancelled = true; };
+  }, []);
+
   // Macro editor state
   const [macroP, setMacroP] = useState(0);
   const [macroF, setMacroF] = useState(0);
@@ -456,19 +472,38 @@ export default function DietForm({
     <div className="max-w-2xl mx-auto px-1">
 
       {/* ── Header ── */}
-      <header className="mb-6 pb-5 border-b border-ink/10">
-        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber">
-          Precision · Dinh dưỡng
-        </p>
-        <h1 className="mt-1 font-serif text-2xl md:text-3xl font-bold text-ink leading-tight">
-          Thiết kế chế độ dinh dưỡng
-        </h1>
-        <p className="mt-1 text-sm text-ink/50">
-          {clientId
-            ? <>Đang thiết kế cho học viên <span className="font-semibold text-ink">{clientName}</span></>
-            : "Máy tính dinh dưỡng chuyên sâu — tính DER, macro & lên thực đơn."}
-        </p>
+      <header className="mb-6 pb-5 border-b border-ink/10 flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber">
+            Precision · Dinh dưỡng
+          </p>
+          <h1 className="mt-1 font-serif text-2xl md:text-3xl font-bold text-ink leading-tight">
+            Thiết kế chế độ dinh dưỡng
+          </h1>
+          <p className="mt-1 text-sm text-ink/50">
+            {clientId
+              ? <>Đang thiết kế cho học viên <span className="font-semibold text-ink">{clientName}</span></>
+              : "Máy tính dinh dưỡng chuyên sâu — tính DER, macro & lên thực đơn."}
+          </p>
+        </div>
+        {/* Lối vào thư viện món ăn — luôn bấm được, không phụ thuộc đã tính toán hay chưa. */}
+        <button
+          type="button"
+          onClick={() => setShowAddFood(true)}
+          className="flex-shrink-0 px-3 py-2 rounded-xl text-xs font-semibold border border-ink/15 bg-white text-ink hover:border-amber hover:text-amber transition-colors"
+        >
+          🍲 Thư viện món ăn
+        </button>
       </header>
+
+      {showAddFood && (
+        <AddFoodModal
+          customFoods={customFoods}
+          onClose={() => setShowAddFood(false)}
+          onAdded={food => setCustomFoods(prev => [food, ...prev])}
+          onDeleted={id => setCustomFoods(prev => prev.filter(f => f.id !== id))}
+        />
+      )}
 
       {/* ── Form Card ── */}
       <div className="bg-white rounded-2xl shadow-sm p-6 space-y-6 border border-ink/10">
@@ -774,6 +809,7 @@ export default function DietForm({
           clientId={clientId}
           planId={planId}
           initialDays={initialPlan?.days ?? null}
+          customFoods={customFoods}
         />
       )}
 
