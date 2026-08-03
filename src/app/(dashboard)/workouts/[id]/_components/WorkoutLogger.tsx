@@ -6,6 +6,7 @@ import { formatDate, cn } from '@/lib/utils'
 import { HelpTip } from '@/components/ui/HelpTip'
 import { GLOSSARY } from '@/lib/glossary'
 import { buildNextWeekSuggestion } from '@/lib/autoregulation'
+import { LoadAutoregAdvice } from '@/components/training/LoadAutoregAdvice'
 import { computeSessionVolume, computeSessionWorkingSets } from '@/lib/volumeLoad'
 import type {
   WorkoutSession,
@@ -819,6 +820,14 @@ export function WorkoutLogger({
             </table>
           </div>
         </div>
+      )}
+
+      {/* ── In-session load autoregulation (RIR-based, from set 1) ── */}
+      {!isCompleted && sortedRows.length > 0 && (
+        <LoadAutoregAdvice
+          rows={sortedRows}
+          cellOf={(exId, setNum) => grid[`${exId}:${setNum}`] ?? { kg: '', reps: '' }}
+        />
       )}
 
       {/* ── Action bar ── */}

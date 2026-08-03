@@ -34,81 +34,117 @@ function Icon({ d }: { d: string }) {
 // "Lịch tập của tôi" replaces the old "Buổi tập / Nhật ký" slot —
 // coaches get the full week/day/matrix view; the /workouts list is no longer
 // surfaced as a primary nav item.
-const navItems: NavItem[] = [
-  {
-    // Pinned to the top + highlighted with a star so every user knows to start here.
-    href:      '/huong-dan',
-    label:     'Hướng dẫn sử dụng',
-    highlight: true,
-    icon:      <Icon d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.196-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.783-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />,
-  },
-  {
-    // Staff-only news board (HLV). Admins post via /admin/announcements.
-    href:      '/bang-tin',
-    label:     'Bảng tin',
-    adminOnly: true,
-    icon:      <Icon d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />,
-  },
-  {
-    href:  '/dashboard',
-    label: 'Bảng điều khiển',
-    icon:  <Icon d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />,
-  },
-  {
-    // Promoted from admin section — coaches now land here for their personal
-    // training log (week selector → day tabs → exercise matrix → survey).
-    // Placed above "Chương trình của tôi" so staff reach their own schedule first.
-    href:      '/admin/my-training',
-    label:     'Lịch tập của tôi',
-    adminOnly: true,
-    icon:      <Icon d="M5 8.5V15.5M19 8.5V15.5M7.5 12H16.5M7.5 8.5a1.5 1.5 0 00-3 0v7a1.5 1.5 0 003 0M16.5 8.5a1.5 1.5 0 013 0v7a1.5 1.5 0 01-3 0" />,
-  },
-  {
-    href:  '/programs',
-    label: 'Chương trình của tôi',
-    icon:  <Icon d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />,
-  },
-  {
-    href:  '/progress',
-    label: 'Tiến độ tập luyện',
-    icon:  <Icon d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />,
-  },
-]
+// Pinned at the very top — the starting point, always visible (outside groups).
+const pinnedItem: NavItem = {
+  href:      '/huong-dan',
+  label:     'Hướng dẫn sử dụng',
+  highlight: true,
+  icon:      <Icon d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.196-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.783-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />,
+}
 
-// ─── Admin-only section ───────────────────────────────────────────────────────
-// "Lịch tập của tôi" has been removed from here — it lives in the main nav now.
-const adminNavItems: NavItem[] = [
+// ─── Collapsible nav groups ───────────────────────────────────────────────────
+// Items are grouped into a handful of collapsible categories so the sidebar
+// stays scannable for staff (who otherwise see ~13 links). A group with
+// adminOnly:true is hidden entirely from non-staff; a group whose items all
+// filter out for the current role is not rendered.
+interface NavGroup {
+  id:         string   // localStorage key for collapsed state
+  label:      string
+  adminOnly?: boolean
+  items:      NavItem[]
+}
+
+const navGroups: NavGroup[] = [
   {
-    href:      '/admin',
-    label:     'Bảng điều khiển HLV',
-    adminOnly: true,
-    icon:      <Icon d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />,
+    id: 'personal',
+    label: 'Cá nhân',
+    items: [
+      {
+        href:  '/dashboard',
+        label: 'Bảng điều khiển',
+        icon:  <Icon d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />,
+      },
+      {
+        href:      '/admin/my-training',
+        label:     'Lịch tập của tôi',
+        adminOnly: true,
+        icon:      <Icon d="M5 8.5V15.5M19 8.5V15.5M7.5 12H16.5M7.5 8.5a1.5 1.5 0 00-3 0v7a1.5 1.5 0 003 0M16.5 8.5a1.5 1.5 0 013 0v7a1.5 1.5 0 01-3 0" />,
+      },
+      {
+        href:  '/programs',
+        label: 'Chương trình của tôi',
+        icon:  <Icon d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />,
+      },
+      {
+        href:  '/progress',
+        label: 'Tiến độ tập luyện',
+        icon:  <Icon d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />,
+      },
+    ],
   },
   {
-    href:      '/admin/users',
-    label:     'Danh sách Học viên',
+    id: 'clients',
+    label: 'Học viên',
     adminOnly: true,
-    icon:      <Icon d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />,
+    items: [
+      {
+        href:      '/admin/users',
+        label:     'Danh sách Học viên',
+        adminOnly: true,
+        icon:      <Icon d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />,
+      },
+      {
+        href:      '/admin/profiles',
+        label:     'Hồ sơ Học viên',
+        adminOnly: true,
+        icon:      <Icon d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7zM19 8l2 2 2-2" />,
+      },
+    ],
   },
   {
-    href:      '/admin/library',
-    label:     'Kho bài tập',
+    id: 'authoring',
+    label: 'Thiết kế',
     adminOnly: true,
-    icon:      <Icon d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />,
+    items: [
+      {
+        href:      '/admin/programs',
+        label:     'Giáo án tập luyện',
+        adminOnly: true,
+        icon:      <Icon d="M4 6h16M4 10h16M4 14h16M4 18h16" />,
+      },
+      {
+        href:      '/admin/library',
+        label:     'Kho bài tập',
+        adminOnly: true,
+        icon:      <Icon d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />,
+      },
+    ],
   },
   {
-    href:      '/admin/programs',
-    label:     'Giáo án tập luyện',
+    id: 'system',
+    label: 'Quản trị & Tin',
     adminOnly: true,
-    icon:      <Icon d="M4 6h16M4 10h16M4 14h16M4 18h16" />,
-  },
-  {
-    // Admin-only: post announcements (Bảng tin) shown above the user guide.
-    href:        '/admin/announcements',
-    label:       'Cập nhật',
-    adminOnly:   true,
-    adminStrict: true,
-    icon:        <Icon d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />,
+    items: [
+      {
+        href:      '/admin',
+        label:     'Bảng điều khiển HLV',
+        adminOnly: true,
+        icon:      <Icon d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />,
+      },
+      {
+        href:      '/bang-tin',
+        label:     'Bảng tin',
+        adminOnly: true,
+        icon:      <Icon d="M12 7.5h1.5m-1.5 3h1.5m-7.5 3h7.5m-7.5 3h7.5m3-9h3.375c.621 0 1.125.504 1.125 1.125V18a2.25 2.25 0 01-2.25 2.25M16.5 7.5V18a2.25 2.25 0 002.25 2.25M16.5 7.5V4.875c0-.621-.504-1.125-1.125-1.125H4.125C3.504 3.75 3 4.254 3 4.875V18a2.25 2.25 0 002.25 2.25h13.5M6 7.5h3v3H6v-3z" />,
+      },
+      {
+        href:        '/admin/announcements',
+        label:       'Cập nhật',
+        adminOnly:   true,
+        adminStrict: true,
+        icon:        <Icon d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />,
+      },
+    ],
   },
 ]
 
@@ -140,7 +176,25 @@ export function Sidebar({ profile, onLogout }: SidebarProps) {
   const isTrial  = profile.role === 'trial'
   // Staff = admin, coach (HLV), or trial (Trải nghiệm); all get the coach UI shell.
   const isStaff  = isAdmin || profile.role === 'coach' || isTrial
-  const staffSectionLabel = isAdmin ? 'Quản trị viên / HLV' : isTrial ? 'Trải nghiệm HLV' : 'Huấn luyện viên'
+
+  // ── Collapsed nav groups (remembered in localStorage) ───────────────────────
+  // Stores the set of group ids the user has collapsed. Empty = everything open.
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('sidebar:collapsed')
+      if (raw) setCollapsed(new Set(JSON.parse(raw) as string[]))
+    } catch {}
+  }, [])
+  function toggleGroup(id: string) {
+    setCollapsed(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      try { localStorage.setItem('sidebar:collapsed', JSON.stringify([...next])) } catch {}
+      return next
+    })
+  }
+
   const roleLabel =
     profile.role === 'admin' ? 'Quản trị viên'
     : profile.role === 'coach' ? 'Huấn luyện viên'
@@ -181,6 +235,44 @@ export function Sidebar({ profile, onLogout }: SidebarProps) {
     return pathname.startsWith(href + '/') || pathname === href
   }
 
+  // Single nav link renderer — reused for the pinned item and every group item.
+  // Keeps the "Bảng tin" new-announcement dot + badge in one place.
+  function renderItem(item: NavItem) {
+    const active = isActive(item.href)
+    const isNews = item.href === '/bang-tin' && hasNewAnnouncement
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        title={item.highlight ? `${item.label} — bắt đầu từ đây` : item.label}
+        className={cn(
+          'relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-all duration-150',
+          active
+            ? 'bg-ink text-paper'
+            : item.highlight
+              ? 'bg-amber/10 text-amber font-semibold ring-1 ring-amber/40 hover:bg-amber/15'
+              : 'text-ink/50 hover:text-ink hover:bg-ink/6',
+        )}
+      >
+        <span className="relative shrink-0">
+          {item.icon}
+          {isNews && (
+            <span title="Có tin mới" className="absolute -right-1 -top-1 flex h-2.5 w-2.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-danger/60" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-danger ring-2 ring-white" />
+            </span>
+          )}
+        </span>
+        <span className="truncate">{item.label}</span>
+        {isNews && (
+          <span className="ml-auto rounded-full bg-danger/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-danger">
+            Mới
+          </span>
+        )}
+      </Link>
+    )
+  }
+
   return (
     <>
       {/* ── Mobile open button (floating, hidden when drawer is open) ─────────── */}
@@ -219,7 +311,7 @@ export function Sidebar({ profile, onLogout }: SidebarProps) {
       <div className="flex items-center gap-2.5 px-5 py-[18px] border-b border-ink/8 overflow-hidden">
         <Logo className="h-8 w-8" />
         <span className="font-serif font-bold text-sm text-ink tracking-tight leading-tight whitespace-nowrap">
-          Kế hoạch Tập luyện
+          Trung Precision
         </span>
         {/* Close button — mobile only */}
         <button
@@ -237,69 +329,61 @@ export function Sidebar({ profile, onLogout }: SidebarProps) {
       {/* ── Navigation ───────────────────────────────────────────────────────── */}
       <nav className="flex-1 overflow-y-auto py-3 px-2.5 space-y-0.5">
 
-        {/* Main nav — skip adminOnly items for non-staff users */}
-        {navItems
-          .filter(item => !item.adminOnly || isStaff)
-          .map(item => (
-            <Link
-              key={item.href}
-              href={item.href}
-              title={item.highlight ? `${item.label} — bắt đầu từ đây` : item.label}
-              className={cn(
-                'relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-all duration-150',
-                isActive(item.href)
-                  ? 'bg-ink text-paper'
-                  : item.highlight
-                    ? 'bg-amber/10 text-amber font-semibold ring-1 ring-amber/40 hover:bg-amber/15'
-                    : 'text-ink/50 hover:text-ink hover:bg-ink/6',
-              )}
-            >
-              <span className="relative shrink-0">
-                {item.icon}
-                {item.href === '/bang-tin' && hasNewAnnouncement && (
-                  <span title="Có tin mới" className="absolute -right-1 -top-1 flex h-2.5 w-2.5">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-danger/60" />
-                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-danger ring-2 ring-white" />
-                  </span>
-                )}
-              </span>
-              <span className="truncate">{item.label}</span>
-              {item.href === '/bang-tin' && hasNewAnnouncement && (
-                <span className="ml-auto rounded-full bg-danger/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-danger">
-                  Mới
-                </span>
-              )}
-            </Link>
-          ))}
+        {/* Pinned starting point — always visible, outside any group */}
+        {renderItem(pinnedItem)}
 
-        {/* Staff section (admin or coach) */}
-        {isStaff && (
-          <>
-            <div className="pt-4 pb-1 px-2.5">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-amber">
-                {staffSectionLabel}
-              </p>
-            </div>
-            {adminNavItems
-              .filter(item => !item.adminStrict || isAdmin)
-              .map(item => (
-              <Link
-                key={item.href}
-                href={item.href}
-                title={item.label}
-                className={cn(
-                  'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-all duration-150',
-                  isActive(item.href)
-                    ? 'bg-ink text-paper'
-                    : 'text-ink/50 hover:text-ink hover:bg-ink/6',
+        {/* Collapsible groups */}
+        {navGroups
+          .filter(group => !group.adminOnly || isStaff)
+          .map(group => {
+            const items = group.items.filter(
+              item => (!item.adminOnly || isStaff) && (!item.adminStrict || isAdmin),
+            )
+            if (items.length === 0) return null
+
+            // Open state follows the user's choice for EVERY group (the active
+            // group can be collapsed too). When collapsed, the header shows an
+            // amber dot if the current page lives inside, plus the "tin mới" dot.
+            const hasActive = items.some(item => isActive(item.href))
+            const isOpen = !collapsed.has(group.id)
+            const activeDot = !isOpen && hasActive
+            const groupDot =
+              !isOpen && hasNewAnnouncement && items.some(i => i.href === '/bang-tin')
+
+            return (
+              <div key={group.id} className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.id)}
+                  aria-expanded={isOpen}
+                  className={cn(
+                    'w-full flex items-center gap-1.5 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-widest transition-colors',
+                    activeDot ? 'text-amber' : 'text-ink/40 hover:text-ink/70',
+                  )}
+                >
+                  <svg
+                    className={cn('h-3 w-3 shrink-0 transition-transform duration-150', isOpen && 'rotate-90')}
+                    fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
+                  </svg>
+                  <span>{group.label}</span>
+                  {activeDot && (
+                    <span title="Trang hiện tại nằm trong nhóm này" className="ml-1 h-1.5 w-1.5 rounded-full bg-amber" />
+                  )}
+                  {groupDot && (
+                    <span title="Có tin mới" className="ml-1 h-1.5 w-1.5 rounded-full bg-danger" />
+                  )}
+                </button>
+
+                {isOpen && (
+                  <div className="mt-0.5 space-y-0.5">
+                    {items.map(renderItem)}
+                  </div>
                 )}
-              >
-                {item.icon}
-                <span className="truncate">{item.label}</span>
-              </Link>
-            ))}
-          </>
-        )}
+              </div>
+            )
+          })}
       </nav>
 
       {/* ── User footer ──────────────────────────────────────────────────────── */}

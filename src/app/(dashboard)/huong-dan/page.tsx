@@ -36,6 +36,27 @@ const COACH_BUILD_STEPS: Step[] = [
   { title: 'Kiểm tra & giao', desc: 'Xem lại “Tiến trình giai đoạn”, “Ma trận vùng Reps” và “Cấu trúc Phân kỳ” để chắc chắn khối tập hợp lý, sau đó giao cho học viên ở “Danh sách Học viên” → “Giáo án”.' },
 ]
 
+// Coach/Admin: thiết kế chế độ dinh dưỡng (thực đơn) cho khách hàng.
+const COACH_NUTRITION_STEPS: Step[] = [
+  { title: 'Mở hồ sơ học viên', desc: 'Vào “Hồ sơ Học viên” (hoặc “Danh sách Học viên”) rồi bấm vào một khách để mở hồ sơ của họ.' },
+  { title: 'Mở trình thiết kế thực đơn', desc: 'Bấm “+ Thiết kế thực đơn” ở góc trên hồ sơ, hoặc vào tab “Dinh dưỡng” → “+ Thiết kế thực đơn”. Một cửa sổ thiết kế hiện ra, đã gắn sẵn tên khách.' },
+  { title: 'Nhập thông số & tính macro', desc: 'Điền giới tính, tuổi, chiều cao, cân nặng và mục tiêu (giảm / giữ / tăng) cùng tốc độ. Bấm “Tính toán ngay” để ra DER (calo mục tiêu) và macro Đạm/Béo/Tinh bột. Muốn chỉnh tay thì tắt “Tự động chỉnh” rồi sửa từng macro.' },
+  { title: 'Lên thực đơn theo từng ngày', desc: 'Mỗi ngày trong tuần là một thực đơn riêng. Chọn tab “✨ AI Thực đơn” để AI gợi ý theo số bữa mong muốn, hoặc “✏️ Tự nhập tay” để ghép bữa từ kho thực phẩm. Chấm đỏ trên nút ngày = ngày đó đã có thực đơn.' },
+  { title: 'Lưu vào hồ sơ & gửi link cho khách', desc: 'Chọn những ngày muốn gửi rồi bấm “Lưu vào hồ sơ + link”. Thực đơn được lưu vào hồ sơ khách và hiện ngay một panel link công khai (/n/…) — bấm “Sao chép link” để gửi; khách mở link xem được, không cần đăng nhập. Có thể bấm “Tải PDF” để xuất file.' },
+  { title: 'Sửa / Xoá thực đơn sau này', desc: 'Trong tab “Dinh dưỡng” của hồ sơ, mỗi thực đơn có nút “Sửa” (mở lại để chỉnh rồi “Cập nhật thực đơn” — ghi đè và GIỮ NGUYÊN link đã gửi khách), “Xem link ↗” và “Xoá”.' },
+  { title: 'Đường mục tiêu trên biểu đồ cân nặng', desc: 'Nếu khi tạo thực đơn bạn chọn mục tiêu giảm/tăng cân, biểu đồ ở tab “Cân nặng” của hồ sơ sẽ tự vẽ thêm đường mục tiêu để dễ theo dõi tiến độ.' },
+]
+
+// In-session load autoregulation (RIR-based) — áp dụng cho mọi người khi ghi buổi tập.
+const AUTOREG_STEPS: Step[] = [
+  { title: 'Chọn tạ cho hiệp 1', desc: 'Sau khi khởi động, chọn mức tạ bạn nghĩ sẽ kết thúc gần ngưỡng RIR cao và ở giữa/thấp của dải reps. Ví dụ: nếu mục tiêu là 12 reps ở 2 RIR, hãy chọn mức tạ bạn ước làm được ~14 reps tối đa (~14RM).' },
+  { title: 'Dừng đúng RIR mục tiêu', desc: 'Thực hiện hiệp và DỪNG ngay khi chạm ngưỡng RIR trên (ví dụ còn 2 reps trong khả năng — 2 RIR), kể cả khi bạn cảm thấy còn làm được thêm.' },
+  { title: 'Trong dải reps → giữ nguyên tạ', desc: 'Nếu hiệp 1 rơi trong dải mục tiêu (vd 12 reps), giữ nguyên mức tạ cho tất cả các hiệp còn lại và cố giữ số reps. RIR sẽ tự giảm dần do mệt mỏi tích lũy — đừng vượt ngưỡng RIR dưới. Vài hiệp cuối tụt dưới dải reps vẫn ổn, các hiệp đó vẫn có tác dụng.' },
+  { title: 'Ngoài dải reps → chỉnh tạ', desc: 'Nếu hiệp 1 thừa hoặc thiếu so với dải reps, chỉnh tạ cho hiệp sau theo ước lượng tốt nhất. Nếu chưa chắc: chỉnh ~4% mỗi rep lệch khỏi dải (nhiều rep hơn → tăng tạ, ít rep hơn → giảm tạ), rồi giữ mức mới cho các hiệp còn lại. App tự gợi ý mức tạ này ở ô “🎯 Tự điều chỉnh tải” ngay dưới bảng nhập.' },
+  { title: 'Tăng tải khi sẵn sàng', desc: 'Khi bạn đạt ĐỈNH dải reps ở ngưỡng RIR thấp nhất (vd 15 reps ở 2 RIR), hãy tăng tạ ở buổi sau.' },
+  { title: 'Chấp nhận dao động', desc: 'Hiệu suất không phải lúc nào cũng tăng tuyến tính — có tuần sẽ tụt nhẹ, đó là bình thường. Hãy nhìn theo XU HƯỚNG, không phải từng buổi. Đôi khi bạn tưởng còn 2 RIR nhưng thật ra chỉ còn 1 RIR — hơi “máu” một chút không sao cả.' },
+]
+
 const STUDENT_STEPS: Step[] = [
   { title: 'Xem chương trình', desc: 'Mở “Chương trình của tôi” để xem khối tập, các giai đoạn và bài tập HLV đã giao.' },
   { title: 'Ghi buổi tập', desc: 'Trong mỗi buổi, nhập số reps và mức tạ cho từng hiệp. Cột “Mục tiêu” cho biết reps & RIR cần đạt.' },
@@ -170,6 +191,28 @@ export default async function GuidePage() {
             <StepList steps={COACH_BUILD_STEPS} />
           </Accordion>
         )}
+
+        {/* Coach/Admin: design a nutrition plan for a client */}
+        {isStaff && (
+          <Accordion title="Thiết kế thực đơn cho khách hàng">
+            <p className="text-sm text-ink/55 mb-4 leading-relaxed">
+              Cách tạo chế độ dinh dưỡng cho khách: tính DER &amp; macro, lên thực đơn từng ngày
+              (AI gợi ý hoặc tự nhập), rồi lưu vào hồ sơ và gửi link cho khách — toàn bộ làm ngay
+              trong hồ sơ học viên.
+            </p>
+            <StepList steps={COACH_NUTRITION_STEPS} />
+          </Accordion>
+        )}
+
+        {/* Everyone: in-session load autoregulation (RIR-based) */}
+        <Accordion title="Tự điều chỉnh tải theo RIR (Autoregulation)">
+          <p className="text-sm text-ink/55 mb-4 leading-relaxed">
+            Cách chọn và điều chỉnh mức tạ NGAY trong buổi tập dựa trên RIR và dải reps mục tiêu.
+            Khi ghi buổi tập, nhập xong hiệp 1 (kg + reps), app sẽ tự gợi ý mức tạ cho các hiệp còn
+            lại ở ô “🎯 Tự điều chỉnh tải” ngay dưới bảng nhập.
+          </p>
+          <StepList steps={AUTOREG_STEPS} />
+        </Accordion>
 
         {/* Glossary */}
         <Accordion title="Thuật ngữ thường gặp">

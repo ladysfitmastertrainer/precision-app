@@ -28,10 +28,10 @@ export default async function AdminPage() {
 
   const quickLinks = [
     {
-      href: '/admin/users',
-      label: 'Quản lý Học viên',
-      description: 'Tạo tài khoản và cấp giáo án tập luyện',
-      icon: '👤',
+      href: '/admin/profiles',
+      label: 'Hồ sơ Học viên',
+      description: 'Hồ sơ tập luyện, dinh dưỡng & tiến độ cân nặng của từng khách',
+      icon: '🗂️',
     },
     {
       href: '/admin/programs',

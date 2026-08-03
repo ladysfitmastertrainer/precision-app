@@ -88,3 +88,53 @@ h1, h2, h3, h4, h5, h6 {
 ::selection {
   background-color: color-mix(in srgb, var(--color-amber) 25%, transparent);
 }
+
+/* ─── Nutrition module form controls (.dp-*) ─────────────────────────────────
+ * Ported from the standalone diet-plan app and rebranded to the Precision
+ * palette: bone surface, warm-ink text, amber focus ring (≤5% amber rule).
+ * Used by the Thiết kế dinh dưỡng (DietForm / MealPlanSection) screens.
+ */
+@layer components {
+  .dp-label {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--color-ink);
+    margin-bottom: 0.375rem;
+  }
+
+  .dp-input {
+    width: 100%;
+    padding: 0.625rem 0.875rem;
+    border-radius: 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--color-ink) 15%, transparent);
+    background: var(--color-bone);
+    color: var(--color-ink);
+    font-size: 0.875rem;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  .dp-input:focus {
+    border-color: var(--color-amber);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-amber) 18%, transparent);
+  }
+
+  .dp-input-error {
+    border-color: color-mix(in srgb, var(--color-danger) 50%, transparent);
+  }
+
+  .dp-input-error:focus {
+    border-color: var(--color-danger);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 18%, transparent);
+  }
+
+  .dp-error-msg {
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    color: var(--color-danger);
+  }
+}

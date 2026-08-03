@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Trung Precision">
+  <!-- Brand tile: warm ink, never #000 -->
+  <rect width="64" height="64" rx="14" fill="#14110E"/>
+  <!-- Serif "P" in paper — matches editorial headline font feel -->
+  <text x="30" y="33" text-anchor="middle" dominant-baseline="central"
+        font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="44" fill="#F6F2EA">P</text>
+  <!-- Amber accent dot ("highlight") — the 5% brand pop -->
+  <circle cx="47" cy="45" r="5" fill="#B5651E"/>
+</svg>

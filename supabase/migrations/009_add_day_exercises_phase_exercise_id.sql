@@ -13,6 +13,48 @@
 -- Run this ONCE in the Supabase SQL editor.
 -- =============================================================================
 
+-- ── Prerequisite: workout_days ────────────────────────────────────────────────
+-- day_exercises.workout_day_id references workout_days(id). On the original
+-- project workout_days was created BY HAND in Supabase and never captured in
+-- schema.sql or a migration, so a fresh project lacks it and the FK below fails
+-- with 42P01 (relation "workout_days" does not exist). Create it here first,
+-- idempotently. Columns mirror what /api/phases/[id]/commit-days and the
+-- deep-copy in /api/programs upsert. All access is via the service-role client
+-- (createAdminClient), which bypasses RLS.
+CREATE TABLE IF NOT EXISTS workout_days (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  phase_id    UUID REFERENCES phases (id)          ON DELETE CASCADE,
+  program_id  UUID REFERENCES training_blocks (id) ON DELETE CASCADE,
+  day_key     UUID NOT NULL,
+  type        TEXT,
+  label       TEXT,
+  day_order   INTEGER NOT NULL DEFAULT 0,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Existing manual installs: backfill any missing columns (no-op if present).
+ALTER TABLE workout_days ADD COLUMN IF NOT EXISTS phase_id   UUID;
+ALTER TABLE workout_days ADD COLUMN IF NOT EXISTS program_id UUID;
+ALTER TABLE workout_days ADD COLUMN IF NOT EXISTS day_key    UUID;
+ALTER TABLE workout_days ADD COLUMN IF NOT EXISTS type       TEXT;
+ALTER TABLE workout_days ADD COLUMN IF NOT EXISTS label      TEXT;
+ALTER TABLE workout_days ADD COLUMN IF NOT EXISTS day_order  INTEGER NOT NULL DEFAULT 0;
+
+-- UNIQUE(day_key) — conflict target for the commit-days upsert (onConflict: 'day_key').
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'workout_days_day_key_key'
+  ) THEN
+    ALTER TABLE workout_days ADD CONSTRAINT workout_days_day_key_key UNIQUE (day_key);
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_workout_days_phase_id ON workout_days (phase_id);
+
+-- Service-role-only table: enable RLS, no policies (admin client bypasses RLS).
+ALTER TABLE workout_days ENABLE ROW LEVEL SECURITY;
+
 -- Create the table if it does not exist yet (fresh installs).
 CREATE TABLE IF NOT EXISTS day_exercises (
   id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),

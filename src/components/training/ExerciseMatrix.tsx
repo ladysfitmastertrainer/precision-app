@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { cn } from '@/lib/utils'
+import { LoadAutoregAdvice } from '@/components/training/LoadAutoregAdvice'
 import type { PhaseExercise } from '@/types'
 
 // ─── Shared matrix types (used by Coach + Guest training views) ───────────────
@@ -298,6 +299,16 @@ export function ExerciseMatrix(props: ExerciseMatrixProps) {
           saveDisabled={saveDisabled}
         />
       </div>
+
+      {/* ── In-session load autoregulation (RIR-based, from set 1) ── */}
+      {!sessionCompleted && (
+        <div className="mt-4">
+          <LoadAutoregAdvice
+            rows={rows}
+            cellOf={(exId, setNum) => getCell(grid, activeSets, exId, setNum)}
+          />
+        </div>
+      )}
     </>
   )
 }

@@ -1,6 +1,8 @@
-# Training Plan
+# Precision
 
-Advanced fitness periodisation & workout tracking app — built with **Next.js 16**, **Supabase**, and **Tailwind CSS v4**, optimised for Vercel deployment.
+Hệ thống tất-cả-trong-một cho HLV: **thiết kế chương trình tập**, **thiết kế chế độ dinh dưỡng**
+và **lưu hồ sơ tập luyện + dinh dưỡng của khách hàng** — built with **Next.js 16**, **Supabase**,
+**Tailwind CSS v4** và **Gemini AI**, optimised for Vercel deployment.
 
 ---
 
@@ -15,7 +17,9 @@ Advanced fitness periodisation & workout tracking app — built with **Next.js 1
 | `slate` | `#3A5567` | Success / online / achieved |
 | `danger` | `#A33A2A` | Errors / delays / overshoots |
 
-Font: **Montserrat** (variable, loaded via `next/font/google`).
+Fonts (via `next/font/google`): **Source Serif 4** (headline/title/italic), **Be Vietnam Pro**
+(UI + body), **JetBrains Mono** (số liệu kcal/kg/%). Quy tắc **90/5/5**: 90% paper+ink,
+5% amber (eyebrow/link/highlight), 5% herb/slate/clay theo vai trò rõ ràng.
 
 ---
 
@@ -48,11 +52,20 @@ cp .env.local.example .env.local
 
 Fill in your Supabase project URL, anon key, and service-role key.
 
-### 2 — Supabase setup
+### 2 — Supabase setup (dùng project MỚI, sạch)
+
+> ⚠️ App hợp nhất chạy trên **một Supabase project mới** — đừng dùng lại DB cũ của training-plan
+> (DB cũ đang lệch so với repo). Tạo project mới rồi áp tuần tự để có schema đầy đủ.
 
 1. Create a new Supabase project at [supabase.com](https://supabase.com).
 2. In the SQL editor run **`supabase/schema.sql`** (creates tables, RLS, triggers).
-3. Then run **`supabase/seed.sql`** (populates movement patterns & exercises).
+3. Chạy **tất cả** migration trong `supabase/migrations/` theo thứ tự `001 → 014`
+   (bao gồm **`014_add_nutrition_plans.sql`** — bảng thực đơn dinh dưỡng gắn theo học viên).
+   Lưu ý có **hai** file số `008` (sort_order + trial role) — chạy cả hai.
+   Các migration đều idempotent (`IF NOT EXISTS` / `DROP … IF EXISTS`) nên dù `schema.sql` đã có sẵn
+   một phần thì chạy lại vẫn an toàn, không lỗi "already exists".
+4. Then run **`supabase/seed.sql`** (populates movement patterns & exercises).
+5. (Tuỳ chọn) Đặt `GEMINI_API_KEYS` trong `.env.local` để bật AI sinh thực đơn.
 
 ### 3 — Create the first admin account
 
@@ -134,5 +147,10 @@ supabase/
 | `GET/PATCH/DELETE` | `/api/workouts/[id]` | Manage a session |
 | `GET/POST` | `/api/workouts/[id]/sets` | List / log sets |
 | `GET/POST` | `/api/exercises` | Exercise library |
+| `POST` | `/api/nutrition/gemini` | Sinh thực đơn bằng Gemini (staff) |
+| `GET/POST` | `/api/nutrition/plans` | List theo `?clientId=` / lưu thực đơn |
+| `GET/PATCH/DELETE` | `/api/nutrition/plans/[id]` | Quản lý một thực đơn |
+| — | `/nutrition` | Trình thiết kế dinh dưỡng (staff) |
+| — | `/n/[token]` | Trang công khai khách xem thực đơn (no login) |
 | `GET/POST` | `/api/admin/users` | Admin: list / create users |
 | `PATCH/DELETE` | `/api/admin/users/[id]` | Admin: update / delete user |

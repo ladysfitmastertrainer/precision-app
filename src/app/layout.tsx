@@ -31,10 +31,10 @@ const jetBrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: 'Kế hoạch Tập luyện',
-    template: '%s · Kế hoạch Tập luyện',
+    default: 'Trung Precision',
+    template: '%s · Trung Precision',
   },
-  description: 'Hệ thống phân kỳ tập luyện và theo dõi tiến độ chuyên nghiệp.',
+  description: 'Hệ thống thiết kế chương trình tập, chế độ dinh dưỡng và hồ sơ khách hàng.',
 }
 
 export default function RootLayout({

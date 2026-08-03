@@ -32,8 +32,9 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
-# but DO commit the template so collaborators know which vars are required
+# but DO commit the templates so collaborators know which vars are required
 !.env.local.example
+!.env.sync.example
 
 # vercel
 .vercel

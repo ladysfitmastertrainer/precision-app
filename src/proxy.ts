@@ -49,6 +49,8 @@ export async function proxy(request: NextRequest) {
     // Recipients (students) must reach these WITHOUT logging in.
     path.startsWith('/p/') ||
     path.startsWith('/api/p/') ||
+    // Public nutrition plan view — shared by share_token, no login required.
+    path.startsWith('/n/') ||
     // Landing page shown to a trial account whose window has ended.
     path.startsWith('/trial-expired') ||
     path.startsWith('/_next') ||

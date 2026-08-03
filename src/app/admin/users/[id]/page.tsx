@@ -2,11 +2,22 @@ import { createClient } from '@/lib/supabase/server'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { AthleteDetailTabs } from './_components/AthleteDetailTabs'
+import { NutritionDesignerButton } from './_components/NutritionDesignerButton'
 import { computeWeeklyVolumes } from '@/lib/volumeLoad'
 import type { WeeklyVolumePoint } from '@/lib/volumeLoad'
 import type { Profile, PhaseExercise, Exercise } from '@/types'
+import type { SharePlan } from '@/lib/nutrition/share'
+import type { WeightEntry } from './_components/WeightTab'
 
 export const dynamic = 'force-dynamic'
+
+export interface NutritionPlanSummary {
+  id: string
+  title: string | null
+  share_token: string | null
+  data: SharePlan
+  created_at: string
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   return { title: 'Tiến độ học viên' }
@@ -76,6 +87,27 @@ export default async function AthleteDetailPage({
 
   const sessions = rawSessions ?? []
 
+  // ── Nutrition plans saved for this athlete (Dinh dưỡng tab) ─────────────────
+  const { data: rawNutritionPlans } = await supabase
+    .from('nutrition_plans')
+    .select('id, title, share_token, data, created_at')
+    .eq('profile_id', id)
+    .order('created_at', { ascending: false })
+
+  const nutritionPlans = (rawNutritionPlans ?? []) as NutritionPlanSummary[]
+
+  // ── Body-weight log + goal weight (Cân nặng tab) ────────────────────────────
+  const { data: rawWeights } = await supabase
+    .from('body_weights')
+    .select('id, recorded_on, weight_kg, note')
+    .eq('profile_id', id)
+    .order('recorded_on', { ascending: true })
+
+  const bodyWeights = (rawWeights ?? []) as WeightEntry[]
+  // Đường mục tiêu lấy từ thực đơn mới nhất có targetWeight (đã sắp xếp desc).
+  const goalWeight =
+    nutritionPlans.find(p => p.data?.client?.targetWeight != null)?.data.client.targetWeight ?? null
+
   // ── Weekly volume data (server-computed, passed to the Tiến độ tab) ──────────
   const weeklyVolumeData: WeeklyVolumePoint[] = computeWeeklyVolumes(
     sessions.map(s => ({
@@ -97,8 +129,8 @@ export default async function AthleteDetailPage({
     <div className="space-y-6">
       {/* ── Breadcrumb ──────────────────────────────────────────────────────── */}
       <div className="flex items-center gap-2 text-sm text-ink/40">
-        <Link href="/admin/users" className="hover:text-ink transition-colors">
-          Học viên
+        <Link href="/admin/profiles" className="hover:text-ink transition-colors">
+          Hồ sơ Học viên
         </Link>
         <span>/</span>
         <span className="text-ink font-medium">
@@ -119,12 +151,21 @@ export default async function AthleteDetailPage({
             <p className="text-sm text-ink/45">{(profile as Profile).email}</p>
           </div>
         </div>
-        <Link
-          href="/admin/users"
-          className="shrink-0 rounded-lg border border-ink/15 px-3 py-1.5 text-xs font-medium text-ink/50 hover:text-ink hover:border-ink/30 transition-colors"
-        >
-          ← Quay lại
-        </Link>
+        <div className="flex shrink-0 items-center gap-2">
+          <NutritionDesignerButton
+            clientId={id}
+            clientName={(profile as Profile).full_name ?? (profile as Profile).email}
+            className="rounded-lg border border-amber/40 bg-amber/8 px-3 py-1.5 text-xs font-semibold text-amber hover:bg-amber/15 transition-colors"
+          >
+            + Thiết kế thực đơn
+          </NutritionDesignerButton>
+          <Link
+            href="/admin/users"
+            className="rounded-lg border border-ink/15 px-3 py-1.5 text-xs font-medium text-ink/50 hover:text-ink hover:border-ink/30 transition-colors"
+          >
+            ← Quay lại
+          </Link>
+        </div>
       </div>
 
       {/* ── Tabbed detail view ─────────────────────────────────────────────── */}
@@ -133,6 +174,11 @@ export default async function AthleteDetailPage({
         phaseExercises={phaseExercises}
         sessions={sessions as never}
         weeklyVolumeData={weeklyVolumeData}
+        nutritionPlans={nutritionPlans}
+        bodyWeights={bodyWeights}
+        goalWeight={goalWeight}
+        clientId={id}
+        clientName={(profile as Profile).full_name ?? (profile as Profile).email}
       />
     </div>
   )

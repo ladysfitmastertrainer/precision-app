@@ -1,11 +1,16 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { cn, formatDate } from '@/lib/utils'
 import { WeeklyVolumeChart } from './WeeklyVolumeChart'
 import { computeAllTimeSummary, computeSessionVolume, computeSessionWorkingSets } from '@/lib/volumeLoad'
 import type { WeeklyVolumePoint } from '@/lib/volumeLoad'
 import type { PhaseExercise } from '@/types'
+import type { NutritionPlanSummary } from '../page'
+import { WeightTab, type WeightEntry } from './WeightTab'
+import { NutritionDesignerButton } from './NutritionDesignerButton'
+import { ConfirmModal } from '@/components/ui/ConfirmModal'
 
 // ── Local types (Supabase-shaped, avoids full import of every field) ──────────
 type RepRange = { min: number; max: number; label?: string; exercise_type?: string }
@@ -64,6 +69,11 @@ interface AthleteDetailTabsProps {
   phaseExercises: PhaseExercise[]
   sessions: SessionRow[]
   weeklyVolumeData: WeeklyVolumePoint[]
+  nutritionPlans: NutritionPlanSummary[]
+  bodyWeights: WeightEntry[]
+  goalWeight: number | null
+  clientId: string
+  clientName: string
 }
 
 // ── Display maps ──────────────────────────────────────────────────────────────
@@ -106,12 +116,19 @@ export function AthleteDetailTabs({
   phaseExercises,
   sessions,
   weeklyVolumeData,
+  nutritionPlans,
+  bodyWeights,
+  goalWeight,
+  clientId,
+  clientName,
 }: AthleteDetailTabsProps) {
-  const [tab, setTab] = useState<'log' | 'volume'>('log')
+  const [tab, setTab] = useState<'log' | 'volume' | 'nutrition' | 'weight'>('log')
 
   const tabs = [
-    { key: 'log'    as const, label: 'Nhật ký tập luyện' },
-    { key: 'volume' as const, label: 'Tiến độ Thể tích' },
+    { key: 'log'       as const, label: 'Nhật ký tập luyện' },
+    { key: 'volume'    as const, label: 'Tiến độ Thể tích' },
+    { key: 'nutrition' as const, label: 'Dinh dưỡng' },
+    { key: 'weight'    as const, label: 'Cân nặng' },
   ]
 
   return (
@@ -151,6 +168,16 @@ export function AthleteDetailTabs({
       {/* ── Tab 2: Tiến độ Thể tích ──────────────────────────────────────── */}
       {tab === 'volume' && (
         <VolumeTab weeklyVolumeData={weeklyVolumeData} />
+      )}
+
+      {/* ── Tab 3: Dinh dưỡng ────────────────────────────────────────────── */}
+      {tab === 'nutrition' && (
+        <NutritionTab plans={nutritionPlans} clientId={clientId} clientName={clientName} />
+      )}
+
+      {/* ── Tab 4: Cân nặng ──────────────────────────────────────────────── */}
+      {tab === 'weight' && (
+        <WeightTab clientId={clientId} initialWeights={bodyWeights} goalWeight={goalWeight} />
       )}
     </div>
   )
@@ -595,4 +622,134 @@ export function AthleteDetailTabs({
       </div>
     )
   }
+}
+
+// ── Dinh dưỡng tab — danh sách thực đơn đã lưu (sửa / xoá / xem link) ──────────
+function NutritionTab({ plans, clientId, clientName }: { plans: NutritionPlanSummary[]; clientId: string; clientName: string }) {
+  const [removed, setRemoved] = useState<Set<string>>(new Set())
+  const [deleting, setDeleting] = useState<string | null>(null)
+  // Thực đơn đang chờ xác nhận xoá (mở ConfirmModal).
+  const [pending, setPending] = useState<NutritionPlanSummary | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const visible = plans.filter(p => !removed.has(p.id))
+
+  async function confirmDelete() {
+    if (!pending) return
+    const id = pending.id
+    setPending(null)
+    setDeleting(id)
+    setError(null)
+    try {
+      const res = await fetch(`/api/nutrition/plans/${id}`, { method: 'DELETE' })
+      if (res.ok) setRemoved(prev => new Set(prev).add(id))
+      else setError('Không xoá được thực đơn, vui lòng thử lại.')
+    } catch {
+      setError('Lỗi kết nối, vui lòng thử lại.')
+    } finally {
+      setDeleting(null)
+    }
+  }
+
+  if (visible.length === 0) {
+    return (
+      <div className="rounded-xl border border-ink/8 bg-white px-5 py-10 text-center space-y-3">
+        <p className="text-sm text-ink/40">Học viên chưa có thực đơn dinh dưỡng nào.</p>
+        <NutritionDesignerButton
+          clientId={clientId}
+          clientName={clientName}
+          className="inline-flex rounded-lg border border-amber/40 bg-amber/8 px-3.5 py-2 text-xs font-semibold text-amber hover:bg-amber/15 transition-colors"
+        >
+          + Thiết kế thực đơn đầu tiên
+        </NutritionDesignerButton>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-3">
+      {error && (
+        <div className="rounded-xl border border-danger/20 bg-danger/6 px-4 py-2.5 text-sm font-medium text-danger">
+          {error}
+        </div>
+      )}
+
+      {visible.map(plan => {
+        const c = plan.data?.client
+        const days = plan.data?.days?.length ?? 0
+        return (
+          <div key={plan.id} className="rounded-xl border border-ink/8 bg-white p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-semibold text-ink">{plan.title ?? 'Thực đơn'}</h3>
+                <p className="mt-0.5 text-xs text-ink/40 font-mono">
+                  {formatDate(plan.created_at)} · {days} ngày
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <NutritionDesignerButton
+                  clientId={clientId}
+                  clientName={clientName}
+                  plan={plan}
+                  className="rounded-lg border border-amber/40 bg-amber/8 px-3 py-1.5 text-xs font-semibold text-amber hover:bg-amber/15 transition-colors"
+                >
+                  Sửa
+                </NutritionDesignerButton>
+                {plan.share_token && (
+                  <Link
+                    href={`/n/${plan.share_token}`}
+                    target="_blank"
+                    className="rounded-lg border border-ink/15 px-3 py-1.5 text-xs font-medium text-ink/60 hover:text-ink hover:border-ink/30 transition-colors"
+                  >
+                    Xem link ↗
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPending(plan)}
+                  disabled={deleting === plan.id}
+                  className="rounded-lg border border-danger/30 bg-danger/6 px-3 py-1.5 text-xs font-semibold text-danger hover:bg-danger/12 transition-colors disabled:opacity-50"
+                >
+                  {deleting === plan.id ? 'Đang xoá...' : 'Xoá'}
+                </button>
+              </div>
+            </div>
+            {c && (
+              <div className="mt-3 flex flex-wrap gap-2 border-t border-ink/6 pt-3">
+                {[
+                  { label: 'Calo', value: `${c.der.toLocaleString('vi-VN')} kcal` },
+                  { label: 'Đạm',  value: `${c.protein}g` },
+                  { label: 'Béo',  value: `${c.fat}g` },
+                  { label: 'Tinh bột', value: `${c.carbs}g` },
+                ].map(m => (
+                  <span key={m.label} className="rounded-lg border border-ink/8 bg-ink/2 px-2.5 py-1 text-xs text-ink/70">
+                    <span className="text-ink/40">{m.label}: </span>
+                    <span className="font-mono font-semibold tabular-nums">{m.value}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
+
+      <NutritionDesignerButton
+        clientId={clientId}
+        clientName={clientName}
+        className="inline-flex rounded-lg border border-amber/40 bg-amber/8 px-3.5 py-2 text-xs font-semibold text-amber hover:bg-amber/15 transition-colors"
+      >
+        + Thiết kế thực đơn mới
+      </NutritionDesignerButton>
+
+      <ConfirmModal
+        open={!!pending}
+        title="Xoá thực đơn"
+        description={`Xoá thực đơn "${pending?.title ?? 'Thực đơn'}"? Link đã gửi khách cũng sẽ ngừng hoạt động. Hành động này không thể hoàn tác.`}
+        confirmLabel="Xoá thực đơn"
+        cancelLabel="Huỷ"
+        variant="danger"
+        onConfirm={confirmDelete}
+        onCancel={() => setPending(null)}
+      />
+    </div>
+  )
 }

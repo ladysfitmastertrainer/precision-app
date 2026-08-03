@@ -58,6 +58,9 @@ $$;
 -- ── exercises ─────────────────────────────────────────────────────────────────
 -- SELECT stays open to all authenticated users (shared bank).
 DROP POLICY IF EXISTS "Admins manage exercises" ON exercises;
+DROP POLICY IF EXISTS "Staff insert exercises" ON exercises;
+DROP POLICY IF EXISTS "Owner or admin update exercises" ON exercises;
+DROP POLICY IF EXISTS "Owner or admin delete exercises" ON exercises;
 
 CREATE POLICY "Staff insert exercises"
   ON exercises FOR INSERT TO authenticated
@@ -74,6 +77,9 @@ CREATE POLICY "Owner or admin delete exercises"
 
 -- ── training_blocks (giáo án) ─────────────────────────────────────────────────
 DROP POLICY IF EXISTS "Admins manage blocks" ON training_blocks;
+DROP POLICY IF EXISTS "Staff insert blocks" ON training_blocks;
+DROP POLICY IF EXISTS "Owner or admin update blocks" ON training_blocks;
+DROP POLICY IF EXISTS "Owner or admin delete blocks" ON training_blocks;
 
 CREATE POLICY "Staff insert blocks"
   ON training_blocks FOR INSERT TO authenticated
@@ -90,6 +96,7 @@ CREATE POLICY "Owner or admin delete blocks"
 
 -- ── phases (write follows the parent block's owner) ───────────────────────────
 DROP POLICY IF EXISTS "Admins manage phases" ON phases;
+DROP POLICY IF EXISTS "Staff manage phases of owned blocks" ON phases;
 
 CREATE POLICY "Staff manage phases of owned blocks"
   ON phases FOR ALL TO authenticated
@@ -104,6 +111,7 @@ CREATE POLICY "Staff manage phases of owned blocks"
 
 -- ── phase_exercises (write follows the grandparent block's owner) ─────────────
 DROP POLICY IF EXISTS "Admins manage phase exercises" ON phase_exercises;
+DROP POLICY IF EXISTS "Staff manage phase exercises of owned blocks" ON phase_exercises;
 
 CREATE POLICY "Staff manage phase exercises of owned blocks"
   ON phase_exercises FOR ALL TO authenticated
@@ -144,6 +152,7 @@ CREATE POLICY "Users read own programs"
   );
 
 DROP POLICY IF EXISTS "Admins manage user programs" ON user_programs;
+DROP POLICY IF EXISTS "Staff manage user programs" ON user_programs;
 CREATE POLICY "Staff manage user programs"
   ON user_programs FOR ALL
   USING (

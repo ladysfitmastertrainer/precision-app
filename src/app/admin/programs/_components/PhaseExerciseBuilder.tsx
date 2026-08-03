@@ -104,6 +104,16 @@ function formatSets(sets: number): string {
   return Number.isInteger(sets) ? String(sets) : sets.toFixed(1)
 }
 
+/**
+ * Per-session junk-volume ceiling — hiệp/nhóm cơ trong MỘT buổi tập.
+ *
+ * Vượt ~11 hiệp cho cùng một nhóm cơ trong một buổi tập không tăng thêm kích
+ * thích phát triển cơ (junk volume) — Israetel / Renaissance Periodization.
+ * Khi một nhóm cơ trong buổi đang xem vượt mức này, builder hiện cảnh báo để
+ * HLV cân nhắc giảm bớt hoặc dời bài sang buổi khác.
+ */
+const MAX_SETS_PER_MUSCLE_SESSION = 11
+
 // ── Anatomy mapping engine ────────────────────────────────────────────────────
 //
 // Maps a (movement-pattern name, exercise name) pair to the anatomical muscle
@@ -599,6 +609,37 @@ export function PhaseExerciseBuilder({ blocks, exercises, patterns, selectedBloc
     0,
   )
   const maxMuscleSets   = weeklyVolumeByMuscle.reduce((m, p) => Math.max(m, p.sets), 0)
+
+  // ── Per-session volume by muscle (junk-volume guard) ─────────────────────────
+  /**
+   * Fractional set credit per muscle group for ONE buổi tập (not the week).
+   *
+   * `visibleExercises` already resolves to exactly one session's worth of work:
+   *   • split configured → the exercises of the active day_id;
+   *   • no split         → the whole phase = a single repeated session.
+   * So no frequency multiplier is applied here. Any muscle whose per-session
+   * total exceeds MAX_SETS_PER_MUSCLE_SESSION is flagged as junk volume.
+   */
+  const sessionVolumeByMuscle = (() => {
+    const map = new Map<string, number>()
+    for (const pe of visibleExercises) {
+      const patternName  = pe.exercise.movement_pattern?.name ?? ''
+      const exerciseName = pe.exercise.name ?? ''
+      const sessionSets  = pe.target_sets ?? 0
+      const contributions = getMuscleContributions(patternName, exerciseName)
+      for (const [muscle, fraction] of Object.entries(contributions)) {
+        map.set(muscle, (map.get(muscle) ?? 0) + sessionSets * fraction)
+      }
+    }
+    return Array.from(map.entries())
+      .map(([name, sets]) => ({ name, sets: Math.round(sets * 10) / 10 }))
+      .sort((a, b) => b.sets - a.sets)
+  })()
+
+  /** Muscle groups exceeding the per-session junk-volume ceiling. */
+  const overloadedMuscles = sessionVolumeByMuscle.filter(
+    m => m.sets > MAX_SETS_PER_MUSCLE_SESSION,
+  )
 
   /**
    * True when the selected phase is configured for Strength / Peaking / Taper work.
@@ -2328,6 +2369,39 @@ export function PhaseExerciseBuilder({ blocks, exercises, patterns, selectedBloc
                     <span className="text-[9px] text-ink/30">{label}</span>
                   </div>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {/* ── PER-SESSION JUNK-VOLUME WARNING ────────────────────────── */}
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {overloadedMuscles.length > 0 && !loading && (
+            <div className="rounded-xl border border-danger/30 bg-danger/5 px-5 py-4 flex items-start gap-3">
+              <span aria-hidden className="text-danger text-lg leading-none mt-0.5">⚠</span>
+              <div className="min-w-0 space-y-1.5">
+                <p className="text-sm font-semibold text-danger">
+                  Vượt {MAX_SETS_PER_MUSCLE_SESSION} hiệp/nhóm cơ trong buổi
+                  {splitType && activeDay ? ` “${activeDay.label}”` : ''}
+                </p>
+                <p className="text-xs text-ink/60 leading-relaxed">
+                  Hơn {MAX_SETS_PER_MUSCLE_SESSION} hiệp cho cùng một nhóm cơ trong một
+                  buổi tập thường là “junk volume” — không tăng thêm kích thích phát
+                  triển cơ. Cân nhắc giảm bớt hoặc dời sang buổi khác:
+                </p>
+                <ul className="flex flex-wrap gap-1.5 pt-0.5">
+                  {overloadedMuscles.map(({ name, sets }) => (
+                    <li
+                      key={name}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-danger/30 bg-white px-2 py-1"
+                    >
+                      <span className="text-xs font-medium text-ink/75">{name}</span>
+                      <span className="font-mono text-xs font-bold text-danger tabular-nums">
+                        {formatSets(sets)} hiệp
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             </div>
           )}

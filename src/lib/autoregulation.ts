@@ -148,3 +148,89 @@ export function buildGuestSuggestion(survey: SessionSurvey): string {
   }
   return 'Cơ thể đang thích nghi rất tốt. Tuần sau duy trì mức tạ và thể tích hiện tại, tập trung tối ưu hóa chất lượng chuyển động.'
 }
+
+// ─── In-session load autoregulation (RIR-based, within a single workout) ────────
+//
+// Eric Helms / RP "set-by-set" load selection — applied LIVE during a workout,
+// based on the FIRST working set. Distinct from buildNextWeekSuggestion (which
+// plans next week from the post-session survey). The rules implemented here:
+//
+//   • Hiệp 1 rơi TRONG dải rep mục tiêu  → giữ nguyên tạ cho các hiệp còn lại.
+//   • Hiệp 1 NHIỀU rep hơn dải (tạ nhẹ)  → tăng tạ ~4% cho mỗi rep vượt trên.
+//   • Hiệp 1 ÍT rep hơn dải (tạ nặng)    → giảm tạ ~4% cho mỗi rep hụt dưới.
+//
+// The 4%-per-rep heuristic is the "best guess" adjustment from the principle:
+// "adjust load ~4% up or down for every rep outside the range".
+
+/** Percent load change per rep landing outside the target rep range. */
+const PCT_PER_REP_OUTSIDE = 4
+
+export type InSetLoadStatus = 'in_range' | 'above' | 'below'
+
+export interface InSetLoadAdvice {
+  /** Where the first set's reps landed relative to the target rep range. */
+  status: InSetLoadStatus
+  /** Suggested load (kg) for the REMAINING sets, rounded to 0.5 kg. null when not computable. */
+  suggestedWeightKg: number | null
+  /** Signed percentage adjustment vs. the set-1 load (0 when in range). */
+  deltaPct: number
+  /** Vietnamese, athlete-facing guidance for the remaining sets. */
+  message: string
+}
+
+/** Round to the nearest 0.5 kg (matches the logger's 0.5-step weight inputs). */
+function roundToHalfKg(kg: number): number {
+  return Math.round(kg * 2) / 2
+}
+
+/**
+ * Compute the in-session load recommendation for the remaining sets from the
+ * first working set's result. Returns null when there isn't enough data (no
+ * weight logged, or rep range missing/invalid).
+ */
+export function computeInSetLoadAdvice(args: {
+  set1WeightKg: number
+  set1Reps: number
+  repMin: number
+  repMax: number
+}): InSetLoadAdvice | null {
+  const { set1WeightKg, set1Reps, repMin, repMax } = args
+
+  if (!Number.isFinite(set1WeightKg) || set1WeightKg <= 0) return null
+  if (!Number.isFinite(set1Reps) || set1Reps <= 0) return null
+  if (!Number.isFinite(repMin) || !Number.isFinite(repMax) || repMin > repMax) return null
+
+  // ── In range → hold the load (principle 3) ──────────────────────────────────
+  if (set1Reps >= repMin && set1Reps <= repMax) {
+    return {
+      status: 'in_range',
+      suggestedWeightKg: roundToHalfKg(set1WeightKg),
+      deltaPct: 0,
+      message: `Hiệp 1 đạt ${set1Reps} rep — đúng dải mục tiêu. Giữ nguyên ${roundToHalfKg(set1WeightKg)} kg cho các hiệp còn lại, RIR sẽ tự giảm dần theo mệt mỏi (đừng vượt ngưỡng RIR dưới).`,
+    }
+  }
+
+  // ── Above range → too light, add load (principle 4) ─────────────────────────
+  if (set1Reps > repMax) {
+    const repsOver = set1Reps - repMax
+    const deltaPct = PCT_PER_REP_OUTSIDE * repsOver
+    const suggested = roundToHalfKg(set1WeightKg * (1 + deltaPct / 100))
+    return {
+      status: 'above',
+      suggestedWeightKg: suggested,
+      deltaPct,
+      message: `Hiệp 1 vượt dải (${set1Reps} > ${repMax} rep) — tạ đang nhẹ. Tăng lên ~${suggested} kg (+${deltaPct}%) cho các hiệp sau để rơi vào dải ${repMin}–${repMax}.`,
+    }
+  }
+
+  // ── Below range → too heavy, drop load (principle 4) ────────────────────────
+  const repsUnder = repMin - set1Reps
+  const deltaPct = -PCT_PER_REP_OUTSIDE * repsUnder
+  const suggested = roundToHalfKg(set1WeightKg * (1 + deltaPct / 100))
+  return {
+    status: 'below',
+    suggestedWeightKg: suggested,
+    deltaPct,
+    message: `Hiệp 1 hụt dải (${set1Reps} < ${repMin} rep) — tạ đang nặng. Giảm còn ~${suggested} kg (${deltaPct}%) cho các hiệp sau để rơi vào dải ${repMin}–${repMax}.`,
+  }
+}
