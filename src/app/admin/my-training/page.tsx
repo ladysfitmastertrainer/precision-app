@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { currentWeekInPhase } from '@/lib/utils'
+import { autoAdvancePhaseIfExpired } from '@/lib/transitions'
+import { currentWeekInPhase, weekOfDateInPhase } from '@/lib/utils'
 import type { TrainingBlock, PhaseExercise, UserProgram, WeekType, WorkoutSession, WorkoutSet } from '@/types'
 import { extractSuggestionFromNotes } from '@/lib/sessionNotes'
 import { CoachTrainingView } from './_components/CoachTrainingView'
@@ -49,7 +50,37 @@ export default async function CoachMyTrainingPage({
     } | null
   }
 
-  const userProgram = rawProgram as ProgramWithJoins | null
+  let userProgram = rawProgram as ProgramWithJoins | null
+
+  // ── Tự động chuyển Meso khi giai đoạn hết hạn ─────────────────────────────
+  // Without this the week counter runs past the meso's length (e.g. "Tuần 5/4")
+  // and never rolls over to the next phase. Mirrors the athlete dashboard.
+  let programCompleted = false
+  if (userProgram?.current_phase && userProgram.phase_start_date && userProgram.current_phase_id) {
+    const cp = userProgram.current_phase as ProgramWithJoins['current_phase'] & { phase_order: number }
+    const result = await autoAdvancePhaseIfExpired({
+      id: userProgram.id,
+      block_id: userProgram.block_id,
+      current_phase_id: userProgram.current_phase_id,
+      phase_start_date: userProgram.phase_start_date,
+      current_phase: { duration_weeks: cp.duration_weeks, phase_order: cp.phase_order, name: cp.name },
+    })
+    if (result.advanced && result.completed) {
+      // Last meso finished — the program is now `completed` in the DB. Drop the
+      // stale active program so we don't render the old phase overrunning its
+      // length ("Tuần 3/2"); the view shows a completion banner instead.
+      userProgram = null
+      programCompleted = true
+    } else if (result.advanced && !result.completed) {
+      const { data: refreshed } = await supabase
+        .from('user_programs')
+        .select('*, block:training_blocks(*), current_phase:phases(*)')
+        .eq('user_id', user.id)
+        .eq('status', 'active')
+        .maybeSingle()
+      if (refreshed) userProgram = refreshed as ProgramWithJoins
+    }
+  }
 
   // ── Phase exercises (current phase only) ───────────────────────────────────
   let phaseExercises: PhaseExercise[] = []
@@ -125,6 +156,26 @@ export default async function CoachMyTrainingPage({
     todayCompletedSession = ((todayRows ?? [])[0] ?? null) as CompletedSessionWithSets | null
   }
 
+  // ── Completed sessions for the WHOLE current phase, bucketed by week ─────────
+  // Powers re-viewable past weeks + the per-exercise "previous week" reminder.
+  // `select('*')` stays resilient to migration-004 columns being absent.
+  type WeekSessionRow = WorkoutSession & { week: number; sets: WorkoutSet[] }
+  let weekSessions: WeekSessionRow[] = []
+  if (userProgram?.current_phase_id && userProgram.phase_start_date) {
+    const startDate = userProgram.phase_start_date
+    const { data: phaseSessionRows } = await supabase
+      .from('workout_sessions')
+      .select('*, sets:workout_sets(*)')
+      .eq('user_id', user.id)
+      .eq('phase_id', userProgram.current_phase_id)
+      .eq('status', 'completed')
+      .order('session_date', { ascending: true })
+    weekSessions = ((phaseSessionRows ?? []) as (WorkoutSession & { sets: WorkoutSet[] })[]).map(s => ({
+      ...s,
+      week: weekOfDateInPhase(startDate, s.session_date),
+    }))
+  }
+
   // ── Previous autoregulation suggestion ────────────────────────────────────
   // Resilient to migration 004 not being deployed: select `*` (never errors on
   // missing columns) and prefer the real column, falling back to notes decoding.
@@ -167,9 +218,11 @@ export default async function CoachMyTrainingPage({
         weekInPhase={weekInPhase}
         availableBlocks={availableBlocks}
         recentSessions={recentSessions}
+        weekSessions={weekSessions}
         prevSuggestion={prevSuggestion}
         phaseWeekType={phaseWeekType}
         todayCompletedSession={forceSelector ? null : todayCompletedSession}
+        programCompleted={programCompleted}
       />
     </div>
   )

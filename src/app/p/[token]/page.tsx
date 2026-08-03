@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/server'
 import { resolveGuestToken } from '@/lib/guestToken'
-import { currentWeekInPhase } from '@/lib/utils'
+import { autoAdvancePhaseIfExpired } from '@/lib/transitions'
+import { currentWeekInPhase, weekOfDateInPhase } from '@/lib/utils'
 import { extractSuggestionFromNotes } from '@/lib/sessionNotes'
 import { GuestTrainingView } from './_components/GuestTrainingView'
 import type { PhaseExercise, WorkoutSession, WorkoutSet, UserProgram, WeekType } from '@/types'
@@ -38,7 +39,7 @@ export default async function GuestProgramPage({
     .eq('status', 'active')
     .maybeSingle()
 
-  const userProgram = rawProgram as (UserProgram & {
+  let userProgram = rawProgram as (UserProgram & {
     block: { name: string } | null
     current_phase: {
       name: string
@@ -52,6 +53,39 @@ export default async function GuestProgramPage({
     } | null
   }) | null
 
+  // ── Tự động chuyển Meso khi giai đoạn hết hạn ─────────────────────────────
+  // Uses the admin client (this is a public, session-less route) so the meso
+  // rolls over instead of the week counter overrunning (e.g. "Tuần 5/4").
+  let programCompleted = false
+  if (userProgram?.current_phase && userProgram.phase_start_date && userProgram.current_phase_id) {
+    const cp = userProgram.current_phase as typeof userProgram.current_phase & { phase_order: number }
+    const result = await autoAdvancePhaseIfExpired(
+      {
+        id: userProgram.id,
+        block_id: userProgram.block_id,
+        current_phase_id: userProgram.current_phase_id,
+        phase_start_date: userProgram.phase_start_date,
+        current_phase: { duration_weeks: cp.duration_weeks, phase_order: cp.phase_order, name: cp.name },
+      },
+      admin,
+    )
+    if (result.advanced && result.completed) {
+      // Last meso finished — the program is now `completed`. Drop the stale
+      // active program so the week counter doesn't overrun ("Tuần 3/2"); the
+      // view shows a completion notice instead.
+      userProgram = null
+      programCompleted = true
+    } else if (result.advanced && !result.completed) {
+      const { data: refreshed } = await admin
+        .from('user_programs')
+        .select('*, block:training_blocks(*), current_phase:phases(*)')
+        .eq('user_id', userId)
+        .eq('status', 'active')
+        .maybeSingle()
+      if (refreshed) userProgram = refreshed as typeof userProgram
+    }
+  }
+
   // ── Phase exercises ────────────────────────────────────────────────────────
   let phaseExercises: PhaseExercise[] = []
   if (userProgram?.current_phase_id) {
@@ -60,6 +94,28 @@ export default async function GuestProgramPage({
       .select('*, exercise:exercises(*)')
       .eq('phase_id', userProgram.current_phase_id)
     phaseExercises = (data ?? []) as PhaseExercise[]
+  }
+
+  // ── Completed sessions for the WHOLE current phase, bucketed by week ─────────
+  // These are what make past weeks re-viewable: each week tab hydrates its grid
+  // from the sessions logged in that week (derived from session_date vs.
+  // phase_start_date). `select('*')` keeps this resilient to migration-004
+  // columns being absent on the live DB.
+  type WeekSessionRow = WorkoutSession & { week: number; sets: WorkoutSet[] }
+  let weekSessions: WeekSessionRow[] = []
+  if (userProgram?.current_phase_id && userProgram.phase_start_date) {
+    const startDate = userProgram.phase_start_date
+    const { data: phaseSessionRows } = await admin
+      .from('workout_sessions')
+      .select('*, sets:workout_sets(*)')
+      .eq('user_id', userId)
+      .eq('phase_id', userProgram.current_phase_id)
+      .eq('status', 'completed')
+      .order('session_date', { ascending: true })
+    weekSessions = ((phaseSessionRows ?? []) as (WorkoutSession & { sets: WorkoutSet[] })[]).map(s => ({
+      ...s,
+      week: weekOfDateInPhase(startDate, s.session_date),
+    }))
   }
 
   // ── Recent sessions (last 10) ──────────────────────────────────────────────
@@ -132,9 +188,11 @@ export default async function GuestProgramPage({
       phaseSplitDays={phaseSplitDays}
       weekInPhase={weekInPhase}
       recentSessions={recentSessions}
+      weekSessions={weekSessions}
       prevSuggestion={prevSuggestion}
       phaseWeekType={phaseWeekType}
       todayCompletedSession={todayCompletedSession}
+      programCompleted={programCompleted}
     />
   )
 }

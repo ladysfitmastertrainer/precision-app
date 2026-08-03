@@ -178,7 +178,25 @@ export interface InSetLoadAdvice {
   message: string
 }
 
-/** Round to the nearest 0.5 kg (matches the logger's 0.5-step weight inputs). */
+// ─────────────────────────────────────────────────────────────────────────────
+// Within-session (intra-session) load autoregulation — Eric Helms
+// ─────────────────────────────────────────────────────────────────────────────
+/**
+ * The set-to-set load protocol applied DURING a workout (vs. the post-workout
+ * survey above which plans the next WEEK):
+ *
+ *   1. Hiệp 1 — chọn tạ ước đạt giữa/cận dưới dải rep ở mức RIR mục tiêu.
+ *   2. Dừng đúng RIR mục tiêu mỗi hiệp.
+ *   3. Nếu hiệp 1 nằm TRONG dải → giữ nguyên tạ; reps tụt dần là bình thường.
+ *   4. Nếu hiệp 1 NGOÀI dải → chỉnh tạ ~4% cho mỗi rep lệch khỏi dải.
+ *   5. Khi đạt đỉnh dải ở RIR mục tiêu → buổi sau tăng tạ.
+ *
+ * These are pure functions: no I/O, safe to import in both server and client.
+ */
+
+const PCT_PER_REP = 0.04   // ~4% load change per rep outside the target range
+
+/** Round a load to the nearest 0.5 kg (barbell-friendly, matches 0.5-step inputs). */
 function roundToHalfKg(kg: number): number {
   return Math.round(kg * 2) / 2
 }
@@ -232,5 +250,239 @@ export function computeInSetLoadAdvice(args: {
     suggestedWeightKg: suggested,
     deltaPct,
     message: `Hiệp 1 hụt dải (${set1Reps} < ${repMin} rep) — tạ đang nặng. Giảm còn ~${suggested} kg (${deltaPct}%) cho các hiệp sau để rơi vào dải ${repMin}–${repMax}.`,
+  }
+}
+
+/** Strip a trailing ".0" for display (40.0 → "40", 42.5 → "42.5"). */
+function fmtKg(kg: number): string {
+  return Number.isInteger(kg) ? String(kg) : kg.toFixed(1)
+}
+
+export type IntraSessionStatus = 'in_range' | 'too_light' | 'too_heavy'
+
+export interface IntraSessionGuidance {
+  status: IntraSessionStatus
+  /** Set-1 load, echoed for display. */
+  currentWeightKg: number | null
+  /** Load to use for the REMAINING sets this session (= current when in range). */
+  suggestedWeightKg: number | null
+  /** How many reps set 1 was outside the target range (0 when inside). */
+  repsOutOfRange: number
+  /** Hit the top of the range at/under the RIR target → increase load next session. */
+  progressReady: boolean
+  /** Vietnamese coach line shown live under the exercise. */
+  message: string
+}
+
+/**
+ * Pre-set advisory for choosing the load on set 1 (rule 1). Shown as a tooltip
+ * on the target cell before any set is logged.
+ */
+export function firstSetTargetHint(repMin: number, repMax: number, rirTarget: number): string {
+  const mid = Math.round((repMin + repMax) / 2)
+  return (
+    `Hiệp 1: chọn mức tạ bạn nghĩ đạt ~${mid} lần (giữa/cận dưới dải ${repMin}–${repMax}) ` +
+    `ở RIR ${rirTarget} — tức ~${mid + rirTarget}RM — rồi dừng đúng RIR ${rirTarget}.`
+  )
+}
+
+/**
+ * Evaluate the first working set against the prescription and recommend the load
+ * for the remaining sets (rules 3–5). Drives the live guidance line in the logger.
+ *
+ * Reps below the range ⇒ load too heavy ⇒ trim ~4%/rep short.
+ * Reps above the range ⇒ load too light ⇒ add ~4%/rep over (and flag next-session ↑).
+ * Reps inside the range ⇒ keep the load; flag ↑ only when set 1 lands at the very
+ * top of the range at/under the RIR target.
+ */
+export function computeIntraSessionGuidance(input: {
+  firstSetReps: number
+  firstSetWeightKg: number | null
+  firstSetRir: number | null
+  repMin: number
+  repMax: number
+  rirTarget: number
+}): IntraSessionGuidance {
+  const { firstSetReps, firstSetWeightKg: w, firstSetRir, repMin, repMax, rirTarget } = input
+
+  // ── Below range → too heavy → reduce ──────────────────────────────────────
+  if (firstSetReps < repMin) {
+    const under = repMin - firstSetReps
+    const suggested = w != null && w > 0 ? roundToHalfKg(w * (1 - PCT_PER_REP * under)) : null
+    return {
+      status: 'too_heavy',
+      currentWeightKg: w,
+      suggestedWeightKg: suggested,
+      repsOutOfRange: under,
+      progressReady: false,
+      message:
+        `Hiệp 1 đạt ${firstSetReps} lần — dưới dải ${repMin}–${repMax}. Tạ hơi nặng: ` +
+        (suggested != null
+          ? `giảm xuống ~${fmtKg(suggested)} kg cho các hiệp còn lại.`
+          : `giảm ~${Math.round(PCT_PER_REP * under * 100)}% cho các hiệp còn lại.`),
+    }
+  }
+
+  // ── Above range → too light → increase ────────────────────────────────────
+  if (firstSetReps > repMax) {
+    const over = firstSetReps - repMax
+    const suggested = w != null && w > 0 ? roundToHalfKg(w * (1 + PCT_PER_REP * over)) : null
+    return {
+      status: 'too_light',
+      currentWeightKg: w,
+      suggestedWeightKg: suggested,
+      repsOutOfRange: over,
+      progressReady: true,
+      message:
+        `Hiệp 1 đạt ${firstSetReps} lần — trên dải ${repMin}–${repMax}. Tạ hơi nhẹ: ` +
+        (suggested != null
+          ? `tăng lên ~${fmtKg(suggested)} kg cho các hiệp còn lại (buổi sau bắt đầu từ mức này).`
+          : `tăng ~${Math.round(PCT_PER_REP * over * 100)}% cho các hiệp còn lại.`),
+    }
+  }
+
+  // ── Inside range → keep the load ──────────────────────────────────────────
+  const atTop = firstSetReps >= repMax
+  const rirOk = firstSetRir == null || firstSetRir <= rirTarget
+  const progressReady = atTop && rirOk
+  const loadLabel = w != null && w > 0 ? `${fmtKg(w)} kg` : 'tạ'
+  return {
+    status: 'in_range',
+    currentWeightKg: w,
+    suggestedWeightKg: w,
+    repsOutOfRange: 0,
+    progressReady,
+    message: progressReady
+      ? `Hiệp 1 đạt ${firstSetReps} lần ở đỉnh dải ${repMin}–${repMax}` +
+        `${firstSetRir != null ? ` (RIR ${firstSetRir})` : ''} — giữ ${loadLabel} hôm nay, ` +
+        `sẵn sàng tăng tạ buổi sau ↑.`
+      : `Hiệp 1 đạt ${firstSetReps} lần — trong dải ${repMin}–${repMax}. Giữ nguyên ${loadLabel} ` +
+        `cho các hiệp còn lại; reps giảm dần do mệt mỏi là bình thường.`,
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Week-over-week progression cue — "tuần này nên giữ / tăng / giảm tạ?"
+// ─────────────────────────────────────────────────────────────────────────────
+/**
+ * Turns LAST week's average performance on one lift into an actionable load
+ * decision for THIS week. Shown inline next to the "Tuần N đã tập …" reference
+ * so the athlete doesn't have to interpret the numbers themselves.
+ *
+ * Same rep-range logic as the intra-session guidance, applied to the weekly
+ * average instead of set 1:
+ *   • avg reps below the range          → load was too heavy → giảm tạ
+ *   • avg reps at/over the range top and effort on-target-or-easier → tăng tạ
+ *   • otherwise (inside range, or top-but-too-hard) → giữ tạ, cố thêm reps
+ *
+ * Not meaningful for AMRAP or peaking/%1RM weeks — callers should skip those.
+ *
+ * When the reference is NOT last week (the athlete skipped one or more weeks on
+ * that lift), rep-range progression no longer applies: the missed weeks cost
+ * strength, so the cue becomes a detraining deload off the last known load.
+ */
+export type ProgressionAction = 'increase' | 'hold' | 'decrease'
+
+export interface ProgressionCue {
+  action: ProgressionAction
+  /** Suggested load for this week (null when the reference had no weight logged). */
+  suggestedWeightKg: number | null
+  /** Short Vietnamese action line for display. */
+  message: string
+  /** Weeks skipped between the reference week and this one (0 = last week). */
+  missedWeeks: number
+}
+
+/** Detraining deload off the last known load: −5% per missed week, capped at −20%. */
+const DETRAIN_PCT_PER_WEEK = 0.05
+const DETRAIN_PCT_MAX      = 0.20
+
+export function buildProgressionCue(input: {
+  avgKg:     number | null
+  avgReps:   number
+  avgRir:    number | null
+  repMin:    number
+  repMax:    number
+  rirTarget: number
+  /**
+   * Weeks skipped between the reference week and the week being logged.
+   * 0 = the reference is last week (normal progression). ≥1 = layoff on this
+   * lift → deload instead of progressing.
+   */
+  missedWeeks?: number
+}): ProgressionCue {
+  const { avgKg, avgReps, avgRir, repMin, repMax, rirTarget } = input
+  const missedWeeks = Math.max(0, input.missedWeeks ?? 0)
+  const hasKg = avgKg != null && avgKg > 0
+
+  // ── Reference is older than last week → detraining deload ─────────────────
+  if (missedWeeks >= 1) {
+    const pct = Math.min(DETRAIN_PCT_PER_WEEK * missedWeeks, DETRAIN_PCT_MAX)
+    let suggested: number | null = null
+    if (hasKg) {
+      suggested = roundToHalfKg(avgKg! * (1 - pct))
+      if (suggested >= avgKg!) suggested = roundToHalfKg(avgKg! - 0.5)
+      if (suggested <= 0) suggested = null
+    }
+    const gap = `Nghỉ ${missedWeeks} tuần bài này`
+    return {
+      action: 'decrease',
+      suggestedWeightKg: suggested,
+      missedWeeks,
+      message: suggested != null
+        ? `${gap} — tuần này giảm ~${Math.round(pct * 100)}% về ~${fmtKg(suggested)} kg, ` +
+          `tập lại đủ dải ${repMin}–${repMax} reps rồi mới tăng dần về mức cũ.`
+        : `${gap} — tuần này giảm ~${Math.round(pct * 100)}% so với mức cũ, ` +
+          `tập lại đủ dải ${repMin}–${repMax} reps rồi mới tăng dần về mức cũ.`,
+    }
+  }
+
+  // ── Below range → too heavy last week → reduce ────────────────────────────
+  if (avgReps < repMin) {
+    const under = repMin - avgReps
+    let suggested: number | null = null
+    if (hasKg) {
+      suggested = roundToHalfKg(avgKg! * (1 - PCT_PER_REP * under))
+      if (suggested >= avgKg!) suggested = roundToHalfKg(avgKg! - 0.5)
+      if (suggested <= 0) suggested = null
+    }
+    return {
+      action: 'decrease',
+      suggestedWeightKg: suggested,
+      missedWeeks,
+      message: suggested != null
+        ? `Tuần này giảm về ~${fmtKg(suggested)} kg để vào lại dải ${repMin}–${repMax} reps.`
+        : `Tuần này giảm nhẹ tạ để vào lại dải ${repMin}–${repMax} reps.`,
+    }
+  }
+
+  // ── At/over top of range and effort ok → increase ─────────────────────────
+  const rirOk = avgRir == null || avgRir <= rirTarget
+  if (avgReps >= repMax && rirOk) {
+    const over = avgReps - repMax
+    const pct  = over > 0 ? PCT_PER_REP * over : 0.025   // ≥ +2.5% even when exactly at top
+    let suggested: number | null = null
+    if (hasKg) {
+      suggested = roundToHalfKg(avgKg! * (1 + pct))
+      if (suggested <= avgKg!) suggested = roundToHalfKg(avgKg! + 0.5)
+    }
+    return {
+      action: 'increase',
+      suggestedWeightKg: suggested,
+      missedWeeks,
+      message: suggested != null
+        ? `Tuần này tăng lên ~${fmtKg(suggested)} kg (đã đạt đỉnh dải rep).`
+        : `Tuần này tăng tạ nhẹ — đã đạt đỉnh dải rep.`,
+    }
+  }
+
+  // ── Inside range (or top-but-too-hard) → hold, chase reps ─────────────────
+  return {
+    action: 'hold',
+    suggestedWeightKg: hasKg ? avgKg! : null,
+    missedWeeks,
+    message: hasKg
+      ? `Tuần này giữ ${fmtKg(avgKg!)} kg, cố thêm 1–2 reps mỗi hiệp trước khi tăng.`
+      : `Tuần này giữ nguyên tạ, cố thêm 1–2 reps mỗi hiệp trước khi tăng.`,
   }
 }

@@ -27,6 +27,12 @@ export function UsersManager({ users: initialUsers, blocks, isAdmin }: UsersMana
   const router = useRouter()
   const [users, setUsers] = useState(initialUsers)
   const [page, setPage] = useState(1)
+
+  // Bộ lọc + tìm kiếm danh sách học viên
+  const [search, setSearch] = useState('')
+  const [roleFilter, setRoleFilter] = useState<'all' | ManagedRole>('all')
+  // Lọc theo HLV (created_by). '__admin__' = tài khoản do Admin tạo (created_by null).
+  const [coachFilter, setCoachFilter] = useState<string>('all')
   const [createOpen, setCreateOpen] = useState(false)
   const [assignOpen, setAssignOpen] = useState<Profile | null>(null)
   const [editOpen, setEditOpen] = useState<Profile | null>(null)
@@ -67,10 +73,42 @@ export function UsersManager({ users: initialUsers, blocks, isAdmin }: UsersMana
   // Kích hoạt / Tạm ngưng tài khoản Trải nghiệm
   const [trialBusyId, setTrialBusyId] = useState<string | null>(null)
 
-  // Phân trang
-  const totalPages = Math.max(1, Math.ceil(users.length / PAGE_SIZE))
+  // Danh sách HLV (dùng cho ô lọc theo Huấn luyện viên) + tra tên theo id.
+  const coaches = users.filter(u => u.role === 'coach')
+  const coachFilterOptions = [
+    { value: 'all', label: 'Tất cả HLV' },
+    ...coaches.map(c => ({ value: c.id, label: c.full_name ?? c.email })),
+    { value: '__admin__', label: 'Admin tạo (không có HLV)' },
+  ]
+
+  const roleFilterOptions = [
+    { value: 'all', label: 'Tất cả vai trò' },
+    { value: 'user', label: 'Học viên' },
+    { value: 'coach', label: 'HLV' },
+    { value: 'trial', label: 'Trải nghiệm' },
+    { value: 'admin', label: 'Quản trị viên' },
+  ]
+
+  // Lọc + tìm kiếm trước khi phân trang.
+  const query = search.trim().toLowerCase()
+  const filtered = users.filter(u => {
+    if (roleFilter !== 'all' && u.role !== roleFilter) return false
+    if (coachFilter === '__admin__') {
+      if (u.created_by) return false
+    } else if (coachFilter !== 'all') {
+      if (u.created_by !== coachFilter) return false
+    }
+    if (query) {
+      const haystack = `${u.full_name ?? ''} ${u.email}`.toLowerCase()
+      if (!haystack.includes(query)) return false
+    }
+    return true
+  })
+
+  // Phân trang (trên danh sách đã lọc)
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
-  const pageItems = users.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  const pageItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
   const globalOffset = (currentPage - 1) * PAGE_SIZE
 
   async function handleCreate() {
@@ -108,12 +146,31 @@ export function UsersManager({ users: initialUsers, blocks, isAdmin }: UsersMana
       const data = await res.json()
       setUsers(prev => [data.profile, ...prev])
       setCreateOpen(false)
-      // Cho HLV biết email mời đã được gửi hay chưa.
-      setCreateNotice(
-        data.emailed
-          ? `Đã tạo tài khoản và gửi email link đăng nhập tới ${data.profile.email}.`
-          : 'Đã tạo tài khoản. (Chưa gửi được email link đăng nhập — kiểm tra email học viên hoặc cấu hình gửi mail.)',
-      )
+      // Thông báo kết quả theo từng loại tài khoản:
+      //  • HLV / Trải nghiệm / Quản trị → gửi email kèm mật khẩu tự tạo.
+      //  • Học viên → không gửi email; HLV dùng "🔗 Gửi link" để chia sẻ.
+      const p = data.profile
+      const roleLabels: Record<string, string> = {
+        user: 'Học viên', coach: 'HLV', admin: 'Quản trị viên', trial: 'Trải nghiệm',
+      }
+      const who = roleLabels[p.role] ?? 'tài khoản'
+      if (data.emailed) {
+        setCreateNotice(
+          `Đã tạo tài khoản ${who} và gửi email hướng dẫn đăng nhập (kèm mật khẩu) tới ${p.email}.` +
+            (data.password ? ` Mật khẩu: ${data.password}` : ''),
+        )
+      } else if (data.password) {
+        // Tài khoản nhân sự nhưng email chưa gửi được — đưa mật khẩu cho admin.
+        setCreateNotice(
+          `Đã tạo tài khoản ${who}. Chưa gửi được email — hãy gửi thủ công cho họ. ` +
+            `Email: ${p.email} · Mật khẩu: ${data.password}`,
+        )
+      } else {
+        setCreateNotice(
+          `Đã tạo tài khoản học viên ${p.full_name ?? p.email}. ` +
+            `Dùng nút “🔗 Gửi link” để chia sẻ đường dẫn truy cập cho học viên.`,
+        )
+      }
       setNewEmail('')
       setNewPassword('')
       setNewName('')
@@ -281,7 +338,11 @@ export function UsersManager({ users: initialUsers, blocks, isAdmin }: UsersMana
     <>
       {/* Toolbar */}
       <div className="flex items-center justify-between">
-        <p className="text-sm text-ink/50">{users.length} học viên</p>
+        <p className="text-sm text-ink/50">
+          {filtered.length === users.length
+            ? `${users.length} học viên`
+            : `${filtered.length} / ${users.length} học viên`}
+        </p>
         <Button onClick={() => setCreateOpen(true)}>
           <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -305,6 +366,44 @@ export function UsersManager({ users: initialUsers, blocks, isAdmin }: UsersMana
         </div>
       )}
 
+      {/* Bộ lọc + tìm kiếm */}
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {/* Ô tìm kiếm — theo tên hoặc email */}
+        <div className="relative">
+          <svg
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/35"
+            fill="none" stroke="currentColor" viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+          </svg>
+          <input
+            type="text"
+            value={search}
+            onChange={e => { setSearch(e.target.value); setPage(1) }}
+            placeholder="Tìm theo tên hoặc email..."
+            className="h-10 w-full rounded-lg border border-ink/15 bg-white pl-9 pr-3 text-sm text-ink placeholder:text-ink/35 outline-none transition-colors focus:border-amber focus:ring-1 focus:ring-amber"
+          />
+        </div>
+
+        {/* Bộ lọc theo vai trò */}
+        <Select
+          value={roleFilter}
+          onChange={e => { setRoleFilter(e.target.value as 'all' | ManagedRole); setPage(1) }}
+          options={roleFilterOptions}
+          aria-label="Lọc theo vai trò"
+        />
+
+        {/* Ô lọc theo Huấn luyện viên — chỉ Admin mới thấy nhiều HLV */}
+        {isAdmin && (
+          <Select
+            value={coachFilter}
+            onChange={e => { setCoachFilter(e.target.value); setPage(1) }}
+            options={coachFilterOptions}
+            aria-label="Lọc theo Huấn luyện viên"
+          />
+        )}
+      </div>
+
       {/* Bảng học viên
            Single scroll container: overflow-x-auto + min-w on the table forces
            a genuine horizontal slider — the table never shrinks below 1100 px
@@ -313,6 +412,10 @@ export function UsersManager({ users: initialUsers, blocks, isAdmin }: UsersMana
       {users.length === 0 ? (
         <div className="rounded-lg border border-gray-100 bg-white py-10">
           <p className="text-sm text-center text-ink/40">Chưa có học viên nào. Hãy thêm mới ở trên.</p>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-lg border border-gray-100 bg-white py-10">
+          <p className="text-sm text-center text-ink/40">Không tìm thấy học viên phù hợp với bộ lọc.</p>
         </div>
       ) : (
         <div className="w-full overflow-x-auto border border-gray-100 rounded-lg max-w-full block">
@@ -369,11 +472,26 @@ export function UsersManager({ users: initialUsers, blocks, isAdmin }: UsersMana
                       </span>
                       {user.role === 'trial' && (() => {
                         const st = trialState(user)
-                        const active = st === 'active'
+                        // pending = created but not logged in yet (clock not started)
+                        const tone = st === 'active'
+                          ? 'text-herb'
+                          : st === 'pending'
+                            ? 'text-amber'
+                            : 'text-danger'
+                        const dot = st === 'active'
+                          ? 'bg-herb'
+                          : st === 'pending'
+                            ? 'bg-amber'
+                            : 'bg-danger'
+                        const label = st === 'active'
+                          ? 'Active'
+                          : st === 'pending'
+                            ? 'Chờ đăng nhập'
+                            : 'Deactive'
                         return (
-                          <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide ${active ? 'text-herb' : 'text-danger'}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-herb' : 'bg-danger'}`} />
-                            {active ? 'Active' : 'Deactive'}
+                          <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide ${tone}`}>
+                            <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+                            {label}
                           </span>
                         )
                       })()}
@@ -474,7 +592,7 @@ export function UsersManager({ users: initialUsers, blocks, isAdmin }: UsersMana
       {totalPages > 1 && (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-ink/40 whitespace-nowrap shrink-0">
-            Hiển thị {globalOffset + 1}–{Math.min(globalOffset + PAGE_SIZE, users.length)} / {users.length}
+            Hiển thị {globalOffset + 1}–{Math.min(globalOffset + PAGE_SIZE, filtered.length)} / {filtered.length}
           </p>
           <div className="flex flex-wrap gap-1">
             <button
@@ -525,14 +643,23 @@ export function UsersManager({ users: initialUsers, blocks, isAdmin }: UsersMana
             placeholder="email@example.com"
             required
           />
-          <Input
-            label="Mật khẩu tạm thời"
-            type="password"
-            value={newPassword}
-            onChange={e => setNewPassword(e.target.value)}
-            placeholder="Tối thiểu 8 ký tự"
-            required
-          />
+          {/* Học viên: HLV tự đặt mật khẩu tạm (không gửi email).
+              HLV / Trải nghiệm / Quản trị: mật khẩu được tạo tự động & gửi qua email. */}
+          {newRole === 'user' ? (
+            <Input
+              label="Mật khẩu tạm thời"
+              type="password"
+              value={newPassword}
+              onChange={e => setNewPassword(e.target.value)}
+              placeholder="Tối thiểu 8 ký tự"
+              required
+            />
+          ) : (
+            <div className="rounded-lg border border-herb/25 bg-herb/5 px-3 py-2.5 text-xs text-ink/60">
+              🔐 Mật khẩu sẽ được <strong>tạo tự động</strong> và gửi kèm hướng dẫn đăng nhập
+              tới email này.
+            </div>
+          )}
           {isAdmin && (
             <Select
               label="Vai trò"
@@ -549,7 +676,7 @@ export function UsersManager({ users: initialUsers, blocks, isAdmin }: UsersMana
               variant="primary"
               loading={creating}
               onClick={handleCreate}
-              disabled={!newEmail || !newPassword}
+              disabled={!newEmail || (newRole === 'user' && !newPassword)}
               className="flex-1"
             >
               Tạo tài khoản

@@ -1,11 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { ImportExcelModal } from './ImportExcelModal'
+import { TechniqueButton } from '@/components/training/TechniqueButton'
 import type { Exercise, MovementPattern } from '@/types'
 
 interface Props {
@@ -19,6 +20,16 @@ interface Props {
 }
 
 const PAGE_SIZE = 10
+
+/** Query param dùng để nhớ trang hiện tại qua lần refresh. */
+const PAGE_PARAM = 'exPage'
+
+function readInitialPage() {
+  if (typeof window === 'undefined') return 1
+  const raw = new URLSearchParams(window.location.search).get(PAGE_PARAM)
+  const n = raw ? parseInt(raw, 10) : NaN
+  return Number.isFinite(n) && n > 0 ? n : 1
+}
 
 const EXERCISE_TYPES = [
   { value: 'compound', label: 'Phức hợp' },
@@ -60,7 +71,7 @@ export function ExercisesTab({ exercises: initialExercises, patterns, onExercise
    *  trial accounts (canAuthor=false) can never edit. */
   const canEdit = (ex: Exercise) => canAuthor && (isAdmin || ex.created_by === currentUserId)
   const [exercises, setExercises] = useState(initialExercises)
-  const [page, setPage] = useState(1)
+  const [page, setPage] = useState(readInitialPage)
   const [query, setQuery] = useState('')
   const [filterPattern, setFilterPattern] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
@@ -81,6 +92,7 @@ export function ExercisesTab({ exercises: initialExercises, patterns, onExercise
   const [formRepMax, setFormRepMax] = useState('20')
   const [formMuscles, setFormMuscles] = useState('')
   const [formDesc, setFormDesc] = useState('')
+  const [formVideo, setFormVideo] = useState('')
 
   function resetForm() {
     setFormName('')
@@ -90,6 +102,7 @@ export function ExercisesTab({ exercises: initialExercises, patterns, onExercise
     setFormRepMax('20')
     setFormMuscles('')
     setFormDesc('')
+    setFormVideo('')
     setSaveError(null)
   }
 
@@ -106,6 +119,7 @@ export function ExercisesTab({ exercises: initialExercises, patterns, onExercise
     setFormRepMax(String(ex.optimal_rep_max))
     setFormMuscles(ex.muscle_groups.join(', '))
     setFormDesc(ex.description ?? '')
+    setFormVideo(ex.video_url ?? '')
     setSaveError(null)
     setEditTarget(ex)
   }
@@ -128,6 +142,7 @@ export function ExercisesTab({ exercises: initialExercises, patterns, onExercise
       optimal_rep_max: parseInt(formRepMax) || 20,
       muscle_groups: formMuscles.split(',').map(s => s.trim()).filter(Boolean),
       description: formDesc.trim() || null,
+      video_url: formVideo.trim() || null,
     }
 
     const isEdit = !!editTarget
@@ -189,6 +204,14 @@ export function ExercisesTab({ exercises: initialExercises, patterns, onExercise
   const currentPage = Math.min(page, totalPages)
   const pageItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
   const globalOffset = (currentPage - 1) * PAGE_SIZE
+
+  // Ghi trang hiện tại lên URL để refresh không nhảy về trang 1.
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (currentPage > 1) url.searchParams.set(PAGE_PARAM, String(currentPage))
+    else url.searchParams.delete(PAGE_PARAM)
+    window.history.replaceState(window.history.state, '', url)
+  }, [currentPage])
 
   const modalOpen = createOpen || !!editTarget
   const modalTitle = editTarget ? `Chỉnh sửa — ${editTarget.name}` : 'Thêm Bài Tập Mới'
@@ -258,6 +281,11 @@ export function ExercisesTab({ exercises: initialExercises, patterns, onExercise
                     <p className="font-medium text-ink">{ex.name}</p>
                     {ex.muscle_groups.length > 0 && (
                       <p className="text-xs text-ink/40">{ex.muscle_groups.join(', ')}</p>
+                    )}
+                    {ex.video_url && (
+                      <div className="mt-1">
+                        <TechniqueButton url={ex.video_url} exerciseName={ex.name} />
+                      </div>
                     )}
                   </td>
                   <td className="px-3 sm:px-5 py-3 whitespace-nowrap">
@@ -379,6 +407,12 @@ export function ExercisesTab({ exercises: initialExercises, patterns, onExercise
             value={formMuscles}
             onChange={e => setFormMuscles(e.target.value)}
             placeholder="VD: đùi trước, mông, đùi sau"
+          />
+          <Input
+            label="Link hướng dẫn kỹ thuật (YouTube — tuỳ chọn)"
+            value={formVideo}
+            onChange={e => setFormVideo(e.target.value)}
+            placeholder="VD: https://youtu.be/..."
           />
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold uppercase tracking-wide text-ink/60">

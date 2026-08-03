@@ -7,6 +7,7 @@ import { Select } from '@/components/ui/Select'
 import { Card, CardBody } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
+import { TechniqueButton } from '@/components/training/TechniqueButton'
 import { phaseTypeLabel, phaseTypeBadgeClass, cn } from '@/lib/utils'
 import {
   recommendSplit,
@@ -610,15 +611,22 @@ export function PhaseExerciseBuilder({ blocks, exercises, patterns, selectedBloc
   )
   const maxMuscleSets   = weeklyVolumeByMuscle.reduce((m, p) => Math.max(m, p.sets), 0)
 
-  // ── Per-session volume by muscle (junk-volume guard) ─────────────────────────
+  // ── Per-SESSION volume by muscle group (một buổi tập) ─────────────────────────
   /**
-   * Fractional set credit per muscle group for ONE buổi tập (not the week).
+   * Same fractional-credit model as weeklyVolumeByMuscle, but scoped to a single
+   * buổi tập rather than the whole week.
    *
-   * `visibleExercises` already resolves to exactly one session's worth of work:
-   *   • split configured → the exercises of the active day_id;
-   *   • no split         → the whole phase = a single repeated session.
-   * So no frequency multiplier is applied here. Any muscle whose per-session
-   * total exceeds MAX_SETS_PER_MUSCLE_SESSION is flagged as junk volume.
+   * Newest hypertrophy research converges on a per-session ceiling: more than
+   * ~11 working sets for one muscle group in a single workout yields diminishing
+   * (and eventually negative) returns — the extra volume becomes junk that can
+   * blunt the growth stimulus. Any muscle whose per-session total exceeds
+   * MAX_SETS_PER_MUSCLE_SESSION is flagged so the coach can redistribute it.
+   *
+   * Scope:
+   *   • Split configured → visibleExercises is exactly the active day's bài tập,
+   *     which IS the session — sum directly (no frequency multiplier).
+   *   • No split         → the phase is one repeated session; scopedExercises is
+   *     that single session, also summed directly.
    */
   const sessionVolumeByMuscle = (() => {
     const map = new Map<string, number>()
@@ -2818,6 +2826,11 @@ export function PhaseExerciseBuilder({ blocks, exercises, patterns, selectedBloc
                           <p className="text-[10px] font-semibold text-sky-600/80 mt-0.5">
                             🤸 Bài khởi động
                           </p>
+                        )}
+                        {pe.exercise?.video_url && (
+                          <div className="mt-1">
+                            <TechniqueButton url={pe.exercise.video_url} exerciseName={pe.exercise?.name ?? 'Bài tập'} />
+                          </div>
                         )}
                         {pe.notes && (
                           <p className="text-[11px] text-ink/50 mt-1 leading-snug whitespace-pre-line">
