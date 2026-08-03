@@ -65,13 +65,12 @@ export async function POST(request: Request) {
   }
 
   // ── Parse request body ─────────────────────────────────────────────────────
-  let email: string, bodyPassword: string | undefined, full_name: string | undefined, role: string
+  let email: string, full_name: string | undefined, role: string
   try {
     const body = await request.json()
-    email        = body.email
-    bodyPassword = body.password
-    full_name    = body.full_name
-    role         = body.role ?? 'user'
+    email     = body.email
+    full_name = body.full_name
+    role      = body.role ?? 'user'
   } catch {
     return NextResponse.json(
       { error: 'Yêu cầu không hợp lệ — body phải là JSON' },
@@ -96,17 +95,15 @@ export async function POST(request: Request) {
   const createdBy: string | null = isAdmin ? null : caller.id
 
   // ── Password ───────────────────────────────────────────────────────────────
-  // Staff-side accounts (HLV / Quản trị / Trải nghiệm) get an auto-generated
-  // password (emailed to them). Students keep the coach-provided temporary
-  // password — they don't get an email and sign in via the magic link.
+  // Mật khẩu LUÔN do server tự sinh — không nhận từ client.
+  //  • Nhân sự (HLV / Quản trị / Trải nghiệm): mật khẩu được gửi kèm email mời.
+  //  • Học viên: không bao giờ đăng nhập — họ vào bằng magic link ("Gửi link") —
+  //    nên mật khẩu này là chuỗi ngẫu nhiên không ai biết và không gửi đi đâu.
+  //    Vẫn phải tạo user auth vì profiles.id tham chiếu auth.users.id (và
+  //    DELETE hồ sơ đi qua auth.admin.deleteUser). Nếu sau này cần cho học viên
+  //    đăng nhập thật, dùng luồng "Quên mật khẩu" ở /forgot-password.
   const isStaffAccount = role === 'coach' || role === 'admin' || role === 'trial'
-  const password = isStaffAccount ? generatePassword() : (bodyPassword ?? '')
-  if (!password) {
-    return NextResponse.json(
-      { error: 'Mật khẩu là bắt buộc' },
-      { status: 400 },
-    )
-  }
+  const password = generatePassword()
 
   // Trial accounts start switched ON but with the 5-hour clock NOT yet running.
   // The window begins counting from the tester's FIRST login (see

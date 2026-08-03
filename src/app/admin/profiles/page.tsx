@@ -109,7 +109,8 @@ export default async function ProfilesPage() {
         <p className="text-xs font-semibold uppercase tracking-widest text-amber mb-1">Quản trị</p>
         <h1 className="text-2xl font-bold text-ink">Hồ sơ Học viên</h1>
         <p className="mt-1 text-sm text-ink/50">
-          Nơi lưu trữ hồ sơ tổng hợp: chương trình tập, dinh dưỡng, tiến độ cân nặng &amp; ngày bắt đầu tập.
+          Thêm, sửa, xoá học viên và mở hồ sơ tổng hợp: chương trình tập, dinh dưỡng,
+          tiến độ cân nặng &amp; ngày bắt đầu tập.
         </p>
       </div>
 

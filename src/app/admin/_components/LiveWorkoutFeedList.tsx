@@ -116,7 +116,7 @@ export function LiveWorkoutFeedList({ sessions }: { sessions: FeedSession[] }) {
             {/* Link to athlete detail */}
             {s.profile?.id && (
               <Link
-                href={`/admin/users/${s.profile.id}`}
+                href={`/admin/profiles/${s.profile.id}`}
                 className="shrink-0 self-start mt-0.5 rounded-lg border border-ink/12 px-2.5 py-1 text-[11px] font-medium text-ink/45 hover:text-ink hover:border-ink/25 transition-colors"
               >
                 Chi tiết →

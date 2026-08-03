@@ -21,7 +21,7 @@ export default async function AdminPage() {
   ])
 
   const stats = [
-    { label: 'Học viên', value: userCount ?? 0, href: '/admin/users', accent: 'herb' as const },
+    { label: 'Học viên', value: userCount ?? 0, href: '/admin/profiles', accent: 'herb' as const },
     { label: 'Khối tập luyện', value: blockCount ?? 0, href: '/admin/programs', accent: 'slate' as const },
     { label: 'Buổi tập đã ghi', value: sessionCount ?? 0, href: null, accent: 'amber' as const },
   ]
@@ -96,7 +96,7 @@ export default async function AdminPage() {
             Hoạt động tập luyện gần đây
           </h2>
           <Link
-            href="/admin/users"
+            href="/admin/profiles"
             className="text-xs text-amber hover:underline"
           >
             Tất cả học viên →

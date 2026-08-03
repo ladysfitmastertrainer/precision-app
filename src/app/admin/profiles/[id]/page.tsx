@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { AthleteDetailTabs } from './_components/AthleteDetailTabs'
 import { NutritionDesignerButton } from './_components/NutritionDesignerButton'
+import { ProfileActions, type BlockOption } from './_components/ProfileActions'
 import { computeWeeklyVolumes } from '@/lib/volumeLoad'
 import type { WeeklyVolumePoint } from '@/lib/volumeLoad'
 import type { Profile, PhaseExercise, Exercise } from '@/types'
@@ -125,6 +126,20 @@ export default async function AthleteDetailPage({
     })),
   )
 
+  // ── Khối tập luyện có sẵn (đổ vào hộp thoại "Giao giáo án") ────────────────
+  const { data: rawBlocks } = await supabase
+    .from('training_blocks')
+    .select('id, name')
+    .order('name')
+
+  const blocks = (rawBlocks ?? []) as BlockOption[]
+
+  // Tên khối đang theo — Supabase trả quan hệ lồng dạng object hoặc mảng 1 phần tử.
+  const rawBlock = userProgram?.block as { name: string } | { name: string }[] | null | undefined
+  const currentProgramName = Array.isArray(rawBlock)
+    ? rawBlock[0]?.name ?? null
+    : rawBlock?.name ?? null
+
   return (
     <div className="space-y-6">
       {/* ── Breadcrumb ──────────────────────────────────────────────────────── */}
@@ -151,7 +166,13 @@ export default async function AthleteDetailPage({
             <p className="text-sm text-ink/45">{(profile as Profile).email}</p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          <ProfileActions
+            clientId={id}
+            clientName={(profile as Profile).full_name ?? (profile as Profile).email}
+            blocks={blocks}
+            currentProgramName={currentProgramName}
+          />
           <NutritionDesignerButton
             clientId={id}
             clientName={(profile as Profile).full_name ?? (profile as Profile).email}
@@ -160,7 +181,7 @@ export default async function AthleteDetailPage({
             + Thiết kế thực đơn
           </NutritionDesignerButton>
           <Link
-            href="/admin/users"
+            href="/admin/profiles"
             className="rounded-lg border border-ink/15 px-3 py-1.5 text-xs font-medium text-ink/50 hover:text-ink hover:border-ink/30 transition-colors"
           >
             ← Quay lại
