@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "sync:content": "node scripts/sync-content.mjs"
+    "sync:content": "node scripts/sync-content.mjs",
+    "sync:videos": "node scripts/sync-exercise-videos.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.10.3",
